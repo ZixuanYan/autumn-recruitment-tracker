@@ -348,8 +348,8 @@ function extractFunction(src, name) {
 
 console.log('v4.4.0 核心纯函数单测（截止日 / 日程事件 / ICS / 公司分组 / 漏斗 / 停留 / 卡点 / 查重）');
 const coreSrc = loadSrc.coreSrc;
-check('CORE 纯函数模块已按清单加载（10 个文件）', () => {
-  assert.strictEqual(loadSrc.moduleFiles('core').length, 10, 'src/core/ 应为 10 个文件（v4.37.0 加入 Offer 评分）');
+check('CORE 纯函数模块已按清单加载（11 个文件）', () => {
+  assert.strictEqual(loadSrc.moduleFiles('core').length, 11, 'src/core/ 应为 11 个文件（v4.37.0 加入 Offer 评分）');
   assert.ok(coreSrc.length > 500, `CORE 块过短或未读到：${coreSrc.length}`);
 });
 
@@ -398,6 +398,7 @@ check('CORE 依赖的顶层常量全部从 index.html 抽取到', () => {
 // 字面量」，现在字面量没了，就必须另有断言盯着"那几行只能是转发"——见下面的别名守卫。
 // 少了它，谁把 index.html 改回字面量并写错一个值，测试依然全绿（那正是本机制原本要防的事）。
 const AJA_SHARED = Object.assign({},
+  require(path.resolve(__dirname, '../shared/seasons.js')),
   require(path.resolve(__dirname, '../shared/stages.js')),
   require(path.resolve(__dirname, '../shared/company-types.js')),
   require(path.resolve(__dirname, '../shared/company-key.js')),

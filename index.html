@@ -2341,6 +2341,7 @@
        **必须在主内联脚本之前加载**：内联脚本里这几个常量已改成转发别名（const X = AJA.X），
        少加载一个就会让对应常量变 undefined——而且不抛错，只表现为阶段下拉空了、判重静默失效。
        test/web-check.js 有别名守卫，断言这几行只能是转发、不得再是字面量副本。 -->
+  <script src="./shared/seasons.js"></script>
   <script src="./shared/stages.js"></script>
   <script src="./shared/company-types.js"></script>
   <script src="./shared/company-key.js"></script>
@@ -2751,7 +2752,7 @@
       // 刻意不搬进 shared/——搬过去只会让 Action 与插件多一份用不到的耦合。
       const RESUME_KV_SECTIONS = ['优先信息', '基本信息', '竞赛与技能'];
       const RESUME_EXP_SECTIONS = ['教育经历', '实习经历', '项目经历'];
-      const SCHEMA_VERSION = 1;
+      const SCHEMA_VERSION = 2;
       const APP_VERSION = '4.38.0';
       const SAFETY_DB_NAME = 'autumnRecruitmentTracker.safety.v1';
       const SYNC_KEY = 'autumnRecruitmentTracker.sync.v1';
@@ -2804,7 +2805,17 @@
           else localStorage.removeItem(SAMPLE_FLAG_KEY);
         } catch (_) {}
       }
+      const SEASON_KEY = 'autumnRecruitmentTracker.seasons.v1';
+      const SCOPE_KEY = 'autumnRecruitmentTracker.seasonScope.v1';
+      const TX_KEY = 'autumnRecruitmentTracker.migration.v1';
+      let seasonBusy = false, staleTab = false, restorePaused = false;
+      function readSetting(key, fallback) {
+        try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
+      }
       let records = loadRecords();
+      let seasonConfig = normalizeSeasonConfig(readSetting(SEASON_KEY, null), records);
+      let seasonScope = readSetting(SCOPE_KEY, 'all');
+      function scopedRecords() { return getScopedRecords(records, seasonScope); }
       // 刷新恢复标记：loadRecords 播种时会 setSampleMode(true)；若上次会话已载入/播种过示例，
       // flag 仍在 localStorage → 读回。keep / 清空 / 快照恢复 / 云同步丢弃都会删 flag。
       if (!sampleDataMode) {
@@ -2929,6 +2940,9 @@
         );
         const rec = {
           id: String(item.id || cryptoId()),
+          seasonId: AJA.isValidSeasonId(item.seasonId) ? item.seasonId : '',
+          seasonUpdatedAt: Number(item.seasonUpdatedAt) || 0,
+          sourceRecordId: String(item.sourceRecordId || ''),
           company: String(item.company || ''), position: String(item.position || ''), city: String(item.city || ''),
           // v4.11.0 机构 / 子公司 / BU（选填，上限 60 字）。必须在 normalizeRecord 里显式携带 ——
           // 这里的对象是**白名单式重建**，漏写的字段会在每次 load / 云同步 / 导入时被静默丢弃。
@@ -3040,6 +3054,7 @@
         return left.every(item => {
           const other = map.get(item.id);
           return other && other.updatedAt === item.updatedAt && other.stage === item.stage
+            && other.seasonId === item.seasonId && other.seasonUpdatedAt === item.seasonUpdatedAt && other.sourceRecordId === item.sourceRecordId
             && other.company === item.company && other.position === item.position;
         });
       }
@@ -3074,13 +3089,21 @@
         new Set([...localById.keys(), ...remoteById.keys()]).forEach(id => {
           const local = localById.get(id);
           const remoteRec = remoteById.get(id);
-          const newest = [local, remoteRec].filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+          let newest = [local, remoteRec].filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
           const stone = stoneById.get(id);
           if (stone && Number(stone.deletedAt) >= Number(newest.updatedAt || 0)) return;
           if (stone) stoneById.delete(id);
           // v4.20.0：整条 LWW 会让"一端新关联了一封邮件"被另一端的旧版本盖掉，
           // 而邮件关联是只增不改的事实，所以两端都有这条记录时对 mailRefs 取并集。
-          if (local && remoteRec) newest.mailRefs = unionMailRefs(local.mailRefs, remoteRec.mailRefs);
+          if (local && remoteRec) {
+            let fields = mergeSeasonFields(local, remoteRec);
+            if (!fields) {
+              const choice = confirm(`${local.company} · ${local.position} 归属冲突。确定保留本机 ${AJA.getSeasonLabel(local.seasonId)}，取消则暂停同步。`);
+              if (!choice) throw new Error('请修改招聘季后重新同步，云端副本已保留');
+              fields = {...mergeSeasonFields(local,local),seasonUpdatedAt:Date.now()};
+            }
+            newest = {...newest, ...fields, mailRefs:unionMailRefs(local.mailRefs, remoteRec.mailRefs)};
+          }
           mergedRecords.push(newest);
         });
         const mergedTombstones = pruneTombstones([...stoneById.values()]);
@@ -3123,7 +3146,7 @@
       }
 
       async function vaultFileName(passphrase) {
-        return passphrase ? `vault-${await passphraseFingerprint(passphrase)}.json` : 'vault-plain.json';
+        return passphrase ? `vault-v2-${await passphraseFingerprint(passphrase)}.json` : 'vault-v2-plain.json';
       }
 
       // 邮件建议文件的解密候选（v4.23.0）：本机「邮件解密密钥」优先，其次同步口令。
@@ -3144,6 +3167,7 @@
         const names = Object.keys(files || {});
         return {
           vaultContent: files?.[vaultName]?.content || '',
+          previousContent: files[vaultName.replace('vault-v2-', 'vault-')]?.content || '',
           legacyContent: names.includes(GIST_FILENAME) ? (files[GIST_FILENAME].content || '') : '',
           hasOtherVaults: names.some(name => name !== vaultName && name !== GIST_FILENAME && /^vault-/.test(name))
         };
@@ -3162,6 +3186,7 @@
         }
         assertReadableVersion(parsed);
         return {
+          seasonConfig: parsed?.seasonConfig,
           records: Array.isArray(parsed?.records) ? parsed.records : [],
           tombstones: Array.isArray(parsed?.tombstones) ? parsed.tombstones : [],
           // 简历必须一并带回，否则跨设备拉取时 remote.resume/resumeSavedAt 为 undefined，
@@ -3241,7 +3266,7 @@
         return syncConfig.gistId;
       }
 
-      async function pushSyncState(dropLegacy = false) {
+      async function pushSyncState() {
         const envelope = { ...createEnvelope(records), tombstones };
         let payload = envelope;
         if (syncConfig.passphrase) {
@@ -3250,18 +3275,23 @@
         }
         const vaultName = await vaultFileName(syncConfig.passphrase);
         const files = { [vaultName]: { content: JSON.stringify(payload) } };
-        if (dropLegacy) files[GIST_FILENAME] = null; // GitHub 删除文件的正确写法是“整个文件置 null”；写成 {content:null} 会被当成空内容→422 Validation Failed
-        await gistRequest(`/gists/${syncConfig.gistId}`, {
+        const written = await gistRequest(`/gists/${syncConfig.gistId}`, {
           method: 'PATCH',
           body: JSON.stringify({
             description: '秋招投递管理器云同步数据（自动创建，请勿删除）',
             files
           })
         });
+        const content = written?.files?.[vaultName]?.content;
+        if (!content || written.files[vaultName].truncated) throw new Error('云端回读不完整，已保留旧版副本');
+        const copy = await parseSyncPayload(content, syncConfig.passphrase);
+        if (JSON.stringify(copy.records) !== JSON.stringify(envelope.records)) throw new Error('云端记录校验失败');
       }
 
       async function syncNow(trigger = 'manual') {
-        if (syncBusy) return;
+        if (syncBusy || seasonBusy || staleTab) return;
+        if (restorePaused && (trigger !== 'manual' || !confirm('确认恢复云同步并合并当前数据？'))) return;
+        restorePaused = false;
         if (!syncConfig.token) {
           if (trigger === 'manual') openSyncDialog();
           return;
@@ -3304,8 +3334,26 @@
           } catch (_) { applyMailPayload(null); }
           let remote = null;
           let migrateLegacy = false;
+          const legacyKey = SEASON_KEY + '.' + syncConfig.gistId + '.' + vaultName;
+          const old = cloud.previousContent || cloud.legacyContent;
+          const fingerprint = old ? await passphraseFingerprint(old) : '';
+          const prior = readSetting(legacyKey, '');
+          if (gist.files[vaultName]?.truncated || gist.files[vaultName.replace('vault-v2-', 'vault-')]?.truncated) throw new Error('云端文件不完整，已中止同步');
           if (cloud.vaultContent.trim() && cloud.vaultContent.trim() !== '{}') {
             remote = await parseSyncPayload(cloud.vaultContent, syncConfig.passphrase);
+                      if (prior && fingerprint && prior !== fingerprint) {
+              const changes = await parseSyncPayload(old, syncConfig.passphrase);
+              const changed = changes.records.filter(r => !remote.records.some(v => v.id === r.id && v.updatedAt >= r.updatedAt));
+              if (changed.length) {
+                if (trigger !== 'manual') throw new Error('旧设备仍在写入，请更新旧设备并手动同步');
+                if (!confirm(`旧设备有 ${changed.length} 条新增或更新。请更新旧设备。合并以下记录？\n${changed.map(r => r.company+' · '+r.position).join('\n')}`)) throw new Error('合并已暂停');
+                remote.records = remote.records.filter(r => !changed.some(v => v.id === r.id)).concat(changed.map(r => ({...r,...pickSeasonFields(remote.records.find(v => v.id === r.id))})));
+                migrateLegacy = true;
+              }
+            }
+          } else if (cloud.previousContent && cloud.previousContent !== '{}') {
+            remote = await parseSyncPayload(cloud.previousContent,syncConfig.passphrase);
+            migrateLegacy = true;
           } else if (cloud.legacyContent.trim() && cloud.legacyContent.trim() !== '{}') {
             // 旧版单文件格式：能用当前口令读取则迁移到独立数据空间，读不动说明属于其他口令
             try {
@@ -3353,7 +3401,9 @@
             try { localStorage.setItem(OFFER_RULES_STORAGE_KEY, JSON.stringify(offerRules)); } catch (_) {}
             offerRulesChanged = true;
           }
-          const localChanged = !sameRecordSet(mergedRecords, records) || !sameTombstoneSet(mergedTombstones, tombstones);
+          const configBefore = JSON.stringify(seasonConfig);
+          seasonConfig = normalizeSeasonConfig(seasonConfig, mergedRecords, remote?.seasonConfig);
+          const localChanged = configBefore !== JSON.stringify(seasonConfig) || !sameRecordSet(mergedRecords, records) || !sameTombstoneSet(mergedTombstones, tombstones);
           if (localChanged || offerRulesChanged) {
             records = mergedRecords;
             tombstones = mergedTombstones;
@@ -3377,8 +3427,10 @@
           const remoteMail = remote && remote.mailState ? remote.mailState : null;
           const mailStateNeedsPush = !sameIdSet(mailState.appliedIds, remoteMail && remoteMail.appliedIds) || !sameIdSet(mailState.dismissedIds, remoteMail && remoteMail.dismissedIds);
           const localRulesNewer = !remote || String(offerRules.updatedAt || '') > String(remote.offerRules?.updatedAt || '');
-          const remoteChanged = !remote || !sameRecordSet(mergedRecords, remote.records) || !sameTombstoneSet(mergedTombstones, remote.tombstones) || resumeNeedsPush || mailStateNeedsPush || archiveChanged || localRulesNewer;
-          if (remoteChanged) await pushSyncState(migrateLegacy);
+          const remoteChanged = migrateLegacy || !remote || JSON.stringify(remote.seasonConfig) !== JSON.stringify(seasonConfig) || !sameRecordSet(mergedRecords, remote.records) || !sameTombstoneSet(mergedTombstones, remote.tombstones) || resumeNeedsPush || mailStateNeedsPush || archiveChanged || localRulesNewer;
+          if (migrateLegacy && !seasonConfig.migrationVersion && records.some(r => !r.seasonId)) return;
+          if (remoteChanged) await pushSyncState();
+          if (fingerprint) localStorage.setItem(legacyKey, JSON.stringify(fingerprint));
           syncConfig.lastSyncAt = new Date().toISOString();
           saveSyncConfig();
           renderSyncStatus();
@@ -3508,6 +3560,9 @@
 
       function saveRecords(message) {
         try {
+          if (staleTab) throw new Error('其他标签页已更新，请刷新本页');
+          seasonConfig = normalizeSeasonConfig(seasonConfig, records);
+          localStorage.setItem(SEASON_KEY,JSON.stringify(seasonConfig));
           localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
           if (message) showToast(message);
           const envelope = createEnvelope(records);
@@ -3928,6 +3983,7 @@
           appVersion: APP_VERSION,
           savedAt: new Date().toISOString(),
           recordCount: sourceRecords.length,
+          seasonConfig: JSON.parse(JSON.stringify(seasonConfig)),
           records: sourceRecords.map(record => ({ ...record })),
           offerRules: normalizeOfferRules(offerRules),
           resume: JSON.parse(JSON.stringify(resume)),
@@ -4063,6 +4119,7 @@
       // 忽略信封生成时间；简历、规则或邮件归档单独变化也必须留下可恢复的历史版本。
       function safetySnapshotContent(envelope) {
         return JSON.stringify({
+          seasonConfig: envelope.seasonConfig,
           records: envelope.records || [],
           resume: envelope.resume || null,
           offerRules: envelope.offerRules || null,
@@ -4076,6 +4133,7 @@
           let recordsRecovered = false;
           if (primaryLoadState !== 'valid' && Array.isArray(latest?.records)) {
             records = latest.records.map(normalizeRecord);
+            seasonConfig = normalizeSeasonConfig(latest.seasonConfig, records);
             localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
             primaryLoadState = 'valid';
             setSampleMode(false); // 恢复出来的是真实数据，不再是示例
@@ -4220,6 +4278,8 @@
           const importedIds = new Set(incoming.map(item => String(item.id || '')));
           markDeleted(records.filter(item => !importedIds.has(item.id)).map(item => item.id));
           records = incoming.map(normalizeRecord);
+          seasonConfig = normalizeSeasonConfig(parsed.seasonConfig, records);
+          seasonScope = 'all'; restorePaused = true;
           if (parsed && parsed.offerRules) { offerRules = normalizeOfferRules(parsed.offerRules); saveOfferRules(); }
           // 备份携带简历时一并导入（整体替换，随云同步上传并下发插件）
           if (parsed && parsed.resume && typeof parsed.resume === 'object' && !Array.isArray(parsed.resume)) {
@@ -4435,6 +4495,7 @@
           const currentEnvelope = createEnvelope(records);
           const current = safetySnapshotContent(currentEnvelope);
           const previous = snapshots.find(snapshot => Array.isArray(snapshot.records) && safetySnapshotContent({
+            seasonConfig: snapshot.seasonConfig,
             records: snapshot.records.map(normalizeRecord),
             resume: Object.prototype.hasOwnProperty.call(snapshot, 'resume') ? snapshot.resume : null,
             offerRules: Object.prototype.hasOwnProperty.call(snapshot, 'offerRules') ? snapshot.offerRules : null,
@@ -4449,6 +4510,8 @@
           const snapshotIds = new Set(previous.records.map(item => String(item.id || '')));
           markDeleted(records.filter(item => !snapshotIds.has(item.id)).map(item => item.id));
           records = previous.records.map(normalizeRecord);
+          seasonConfig = normalizeSeasonConfig(previous.seasonConfig, records);
+          seasonScope = 'all'; restorePaused = true;
           unmarkDeleted([...snapshotIds]);
           if (previous.resume && typeof previous.resume === 'object' && !Array.isArray(previous.resume)) {
             resume = previous.resume;
@@ -5998,7 +6061,7 @@
       // （恒为空）而已有记录填了，两者不等 → 走 variant/same-company 非阻断放行，绝不强制打开旧记录
       // 编辑（旧版 ignoreBatch:true 会把「已有提前批 + 新收正式批」判成 duplicate，污染已有里程碑）。
       function findDuplicateRecord(records, seed) {
-        const list = Array.isArray(records) ? records : [];
+        const list = Array.isArray(records) ? records.filter(r => (r.seasonId || '') === (seed?.seasonId || '')) : [];
         const url = String((seed && seed.applicationUrl) || '').trim();
         if (url) {
           const hit = list.find(record => String(record.applicationUrl || '').trim() === url);
@@ -6028,6 +6091,73 @@
         return { mode: 'same-company', reason: 'company', matches: sameCompany };
       }
 
+      function normalizeSeasonConfig(config, list = [], incoming = null) {
+        const byId = new Map();
+        const defaults = [config, incoming].filter(c => AJA.isValidSeasonId(c?.defaultSeasonId))
+          .sort((a,b) => (Number(b.defaultSeasonUpdatedAt)||0) - (Number(a.defaultSeasonUpdatedAt)||0) || a.defaultSeasonId.localeCompare(b.defaultSeasonId));
+        const defaultSeasonId = defaults[0]?.defaultSeasonId || '2027-spring';
+        function add(id, value = {}) {
+          const info = AJA.parseSeasonId(id);
+          if (!info) return;
+          const updatedAt = Number(value.updatedAt) || 0;
+          if ((byId.get(id)?.updatedAt ?? -1) >= updatedAt) return;
+          const status = ['active','closing','archived'].includes(value.status) ? value.status : info.type === 'spring' ? 'active' : 'closing';
+          byId.set(id, { id, ...info, name: AJA.getSeasonLabel(id), status, updatedAt });
+        }
+        for (const c of [config, incoming]) if (Array.isArray(c?.seasons)) for (const s of c.seasons) add(s?.id, s);
+        add(defaultSeasonId);
+        for (const r of list) add(r.seasonId);
+        for (const { graduationYear } of byId.values()) for (const type of ['spring','autumn']) add(AJA.buildSeasonId(graduationYear, type));
+        return { version: 1, seasons: [...byId.values()].sort((a,b) => a.id.localeCompare(b.id)), defaultSeasonId,
+          defaultSeasonUpdatedAt: Number(defaults[0]?.defaultSeasonUpdatedAt)||0, migrationVersion: config?.migrationVersion || incoming?.migrationVersion ? 1 : 0 };
+      }
+      function getScopedRecords(list, scope) {
+        if (!scope || scope === 'all') return list;
+        if (scope === 'none') return list.filter(r => !r.seasonId);
+        return list.filter(r => r.seasonId === scope || r.seasonId?.split('-')[0] === scope);
+      }
+      function getDefaultSeasonId(config) { return config.defaultSeasonId; }
+      function findHistoricalApplications(list, seed) {
+        const key = companyGroupKey(seed);
+        return list.filter(r => r.id !== seed.id && (r.id === seed.sourceRecordId || (r.seasonId !== seed.seasonId &&
+          ((seed.applicationUrl && r.applicationUrl === seed.applicationUrl) || (key && sameCompanyGroup(companyGroupKey(r), key))))));
+      }
+      function createTransferDraft(r, seasonId, options = {}) {
+        const {company, orgUnit, position, city, companyType} = r;
+        const draft = {company, orgUnit, position, city, companyType, seasonId, sourceRecordId:r.id,
+          applicationDate:'', applicationUrl:options.url === false ? '' : r.applicationUrl, stage:'待投递',
+          timeline:[{stage:'待投递', at:localDateInput(new Date()), note:''}]};
+        for (const field of ['referral','intent','salary']) if (options[field]) draft[field] = r[field];
+        return draft;
+      }
+      function buildSeasonMigrationPreview(list, {seasonId, ids, move = false}) {
+        const pool = list.filter(r => r.seasonId === seasonId);
+        return list.filter(r => (move || !r.seasonId) && r.seasonId !== seasonId && (!ids || ids.has(r.id))).map(r => {
+          const hit = findDuplicateRecord(pool, {...r,seasonId});
+          pool.push({...r,seasonId});
+          return {record:r, conflict:hit?.mode === 'duplicate'};
+        });
+      }
+      function applySeasonMigration(list, {ids,seasonId,now = Date.now(),move = false}) {
+        if (!AJA.isValidSeasonId(seasonId)) throw new Error('请选择有效的招聘季');
+        return list.map(r => ids.has(r.id) && (move || !r.seasonId) && r.seasonId !== seasonId ? {...r,seasonId,seasonUpdatedAt:now} : r);
+      }
+      function mergeSeasonFields(a,b) {
+        const delta = a.seasonUpdatedAt - b.seasonUpdatedAt;
+        if (!delta && a.seasonId && b.seasonId && a.seasonId !== b.seasonId) return null;
+        const source = delta > 0 || (!delta && a.seasonId) ? a : b;
+        return {seasonId:source.seasonId, seasonUpdatedAt:source.seasonUpdatedAt, sourceRecordId:a.sourceRecordId || b.sourceRecordId};
+      }
+      function getCrossSeasonReminders(list, scope, now) {
+        const visible = new Set(getScopedRecords(list,scope));
+        const other = list.filter(r => !visible.has(r));
+        const end = localDateInput(new Date(+now + 7*86400000));
+        return { events:aggregateCalendarItems(collectCalendarEvents(other,now).filter(i => !i.settled && !i.terminal && i.date <= end && (i.overdue || i.type !== '其他'))),
+          offers:other.filter(r => r.stage === 'Offer' && (!r.offer || r.offer.status === 'pending')) };
+      }
+      function pickSeasonFields(r) {
+        return r ? {seasonId:r.seasonId,seasonUpdatedAt:r.seasonUpdatedAt,sourceRecordId:r.sourceRecordId} : {};
+      }
       // ----- 城市维度统计（v4.6.0）-----
       // 城市写法很脏：「深圳」/「深圳市」/「 上海 」/ 全角字母都可能出现，岗位库「记为已投递」
       // 还会写入默认值「待确认」。先归一化再分桶，否则同一座城市会裂成好几行、统计看着像算错了。

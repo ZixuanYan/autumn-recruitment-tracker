@@ -11,6 +11,7 @@ const APP_SHELL = [
   // ⚠️ cache.addAll 是**全有或全无**：任一 URL 404 会让整个 install 事件失败、PWA 离线能力全废，
   // 而不是"少缓存四个文件"。所以这四项必须与 build.js 的 shared/ 白名单同时存在
   // （build.js 用 existsSync 自动纳入 shared/，且构建后会自检全部站内引用是否都在 dist 里）。
+  './shared/seasons.js',
   './shared/stages.js',
   './shared/company-types.js',
   './shared/company-key.js',

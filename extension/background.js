@@ -9,7 +9,7 @@
 // （表现为收录表单的阶段下拉空空如也）。extension/shared/ 是仓库根 shared/ 的生成拷贝
 // （Chrome 扩展只能加载扩展目录内的文件），由 scripts/pack-extension.js 同步、同源守卫防漂移。
 importScripts(
-  'shared/stages.js',
+  'shared/stages.js', 'shared/seasons.js',
   'shared/company-types.js',
   'shared/company-key.js',
   'shared/default-resume.js',

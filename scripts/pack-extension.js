@@ -32,7 +32,7 @@ const ZIP = path.join(ROOT, 'downloads', 'autumn-assistant-extension.zip');
 // 只有这四个是跨端共享的。extension/common/ 里的 constants.js / tokens.js / icons.js /
 // capture-form.js 是**插件专有**（TRACKER_URL、MSG 协议、设计令牌、收录表单模板），
 // 网页版与 Action 用不到，搬进 shared/ 只会制造新耦合。
-const SHARED_FILES = ['stages.js', 'company-types.js', 'company-key.js', 'default-resume.js'];
+const SHARED_FILES = ['seasons.js', 'stages.js', 'company-types.js', 'company-key.js', 'default-resume.js'];
 
 function syncShared() {
   if (!fs.existsSync(SHARED_SRC)) {

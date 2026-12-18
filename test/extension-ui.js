@@ -29,7 +29,7 @@ const readRoot = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 // 跨端单一事实源在仓库根 shared/；插件加载的是 extension/shared/ 的**生成拷贝**
 // （Chrome 扩展只能加载扩展目录内的文件，且插件要独立打 zip 分发）。
 // 两份都要测：源测内容正确，拷贝测与源逐字节相同（同源守卫，见 I 节）。
-const SHARED_FILES = ['stages.js', 'company-types.js', 'company-key.js', 'default-resume.js'];
+const SHARED_FILES = ['seasons.js', 'stages.js', 'company-types.js', 'company-key.js', 'default-resume.js'];
 
 const SRC = {
   core: read('content/01-core.js'),

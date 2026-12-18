@@ -24,6 +24,7 @@ const loadSrc = require('./lib/load-src');
 // 这一步只负责「让测试能跑」；「index.html 是否真的转发、有没有人又写回字面量」
 // 由 web-check.js 的别名守卫与 company-dedup.js 的引用相等断言盯着，两边缺一不可。
 const AJA_SHARED = Object.assign({},
+  require(path.resolve(__dirname, '../shared/seasons.js')),
   require(path.resolve(__dirname, '../shared/stages.js')),
   require(path.resolve(__dirname, '../shared/company-types.js')),
   require(path.resolve(__dirname, '../shared/company-key.js')),

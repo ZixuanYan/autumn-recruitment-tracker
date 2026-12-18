@@ -732,6 +732,7 @@
        **必须在主内联脚本之前加载**：内联脚本里这几个常量已改成转发别名（const X = AJA.X），
        少加载一个就会让对应常量变 undefined——而且不抛错，只表现为阶段下拉空了、判重静默失效。
        test/web-check.js 有别名守卫，断言这几行只能是转发、不得再是字面量副本。 -->
+  <script src="./shared/seasons.js"></script>
   <script src="./shared/stages.js"></script>
   <script src="./shared/company-types.js"></script>
   <script src="./shared/company-key.js"></script>

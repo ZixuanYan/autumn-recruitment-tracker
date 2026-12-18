@@ -20,7 +20,7 @@
       // （恒为空）而已有记录填了，两者不等 → 走 variant/same-company 非阻断放行，绝不强制打开旧记录
       // 编辑（旧版 ignoreBatch:true 会把「已有提前批 + 新收正式批」判成 duplicate，污染已有里程碑）。
       function findDuplicateRecord(records, seed) {
-        const list = Array.isArray(records) ? records : [];
+        const list = Array.isArray(records) ? records.filter(r => (r.seasonId || '') === (seed?.seasonId || '')) : [];
         const url = String((seed && seed.applicationUrl) || '').trim();
         if (url) {
           const hit = list.find(record => String(record.applicationUrl || '').trim() === url);
