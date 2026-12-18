@@ -150,6 +150,15 @@
         if (!sampleDataMode && !seasonConfig.migrationVersion && records.some(r=>!r.seasonId) && !document.querySelector('dialog[open]')) openClassification(false);
       }
       function bindSeasonUI() {
+      document.addEventListener('click',e=>{
+        const target=e.target.closest('[data-transfer],[data-choose-autumn]');
+        if (!target) return;
+        e.stopPropagation();
+        if (target.dataset.transfer) startTransfer(target.dataset.transfer); else chooseAutumn();
+      },true);
+      $('#recordSeason').onchange = updateSameCompanyHint;
+      $('#applicationUrl').addEventListener('input',scheduleSameCompanyHint);
+      $('#allOffers').onchange = () => { selectedOfferIds.clear(); renderOffersView(); };
       document.addEventListener('change', e => {
         if (e.target.matches('[data-season-year]')) {
           if (e.target.value === 'manage') { renderSeasonBar(); manageSeasons(); }
@@ -164,4 +173,37 @@
       $('#moveRecords').onclick = () => openClassification(true);
       $('#seasonSettings').onclick = manageSeasons;
       $('#seasonReload').onclick = () => location.reload();
+      }
+      function historyHtml(seed) {
+        const history = findHistoricalApplications(records,seed);
+        if (!history.length) return '';
+        return `<details><summary>历史投递 · ${history.length} 条</summary>${history.map(r => {
+          const top = r.timeline.map(m=>m.stage).filter(s=>s!=='已结束').sort((a,b)=>stageOrder(b)-stageOrder(a))[0];
+          return `<div>${seasonTag(r,true)} ${escapeHtml(r.company)} · ${escapeHtml(r.position)}<br>最高阶段 ${escapeHtml(top || '—')} · ${escapeHtml(r.stage)} · ${r.notes.length} 条笔记${r.notes.map(n=>`<p>${escapeHtml(n.text)}</p>`).join('')}</div>`;
+        }).join('')}</details>`;
+      }
+      function transferButton(r) {
+        return r.seasonId?.endsWith('-autumn') ? `<button type="button" class="text-button" data-transfer="${escapeHtml(r.id)}">转投春招</button>` : '';
+      }
+      function startTransfer(id) {
+        const source = records.find(r=>r.id===id);
+        if (!source?.seasonId?.endsWith('-autumn')) return;
+        const target = source.seasonId.replace('autumn','spring');
+        const previous = () => records.find(r=>r.sourceRecordId===id && r.seasonId===target);
+        if (previous()) { openRecordDrawer(previous().id); return showToast('已转投，正在查看春招记录'); }
+        seasonModal('转投至'+scopeName(target),`<strong>${escapeHtml(source.company)} · ${escapeHtml(source.position)}</strong><p>保留机构、城市、企业性质。新岗位从待投递开始，原记录和面经完整保留。</p>${[['url','投递网址（请核对有效性）'],['referral','内推联系方式'],['intent','意向度'],['salary','参考薪资']].map(([key,label])=>`<label><input type="checkbox" id="copy-${key}" ${key==='url'?'checked':''}> ${label}</label>`).join('')}`, '创建春招记录', async dialog => {
+          const opts = Object.fromEntries(['url','referral','intent','salary'].map(k=>[k,$('#copy-'+k).checked]));
+          const draft = normalizeRecord({...createTransferDraft(source,target,opts),seasonUpdatedAt:Date.now()});
+          const result = await resolveDuplicate(findDuplicateRecord(records,draft),draft);
+          if (result.action === 'cancel' || !dialog.open || previous()) return;
+          if (result.action === 'edit') { dialog.close(); return openRecordDrawer(result.target.id); }
+          records.unshift(draft);
+          if (!saveRecords('已加入春招待投递')) { records.shift(); return; }
+          dialog.close(); setScope(target); openRecordDrawer(draft.id);
+        });
+      }
+      function chooseAutumn() {
+        const list = getScopedRecords(records,seasonScope.replace('spring','autumn'));
+        if (!list.length) return showToast('该届暂无秋招记录');
+        seasonModal('从秋招记录中选择',`<select class="control" id="autumnSource">${list.map(r=>`<option value="${escapeHtml(r.id)}">${escapeHtml(r.company)} · ${escapeHtml(r.position)}</option>`).join('')}</select>`,'下一步',dialog=>{const id=$('#autumnSource').value;dialog.close();startTransfer(id);});
       }

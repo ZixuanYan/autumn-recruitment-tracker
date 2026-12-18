@@ -2589,6 +2589,10 @@
         if (!host) return;
         if (visibleCount > 0) { host.hidden = true; host.innerHTML = ''; return; }
         host.hidden = false;
+        if (!records.length && seasonScope.endsWith('-spring')) {
+          host.innerHTML = '<div class="empty-title">开始你的春招</div><p>当前还没有春招投递记录，可以新增岗位或复用秋招信息。</p><div class="empty-actions"><button class="btn btn-primary" data-empty-action="add">新增春招投递</button><button class="btn" data-choose-autumn>从秋招记录中选择</button></div>';
+          return;
+        }
         if (!records.length) {
           host.innerHTML = `<div class="empty-icon" aria-hidden="true"><svg><use href="#i-stack"/></svg></div>
             <div class="empty-title">还没有投递记录</div>
@@ -2675,13 +2679,13 @@
           : '';
         return `<tr data-id="${escapeHtml(record.id)}" data-is-offer="${record.stage === 'Offer'}" data-company="${escapeHtml(key)}">
           <td data-label="编号"><span class="record-no">#${recordNo.get(record.id) || '0000'}</span></td>
-          <td data-label="公司 / 岗位"><div class="company">${companyHtml}${record.orgUnit ? `<span class="company-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}${chipHtml}${companyTypeChipHtml(record.companyType)}</div><div class="position">${escapeHtml(record.position)}</div></td>
+          <td data-label="公司 / 岗位"><div class="company">${seasonTag(record)}${companyHtml}${record.orgUnit ? `<span class="company-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}${chipHtml}${companyTypeChipHtml(record.companyType)}</div><div class="position">${escapeHtml(record.position)}</div></td>
           <td data-label="城市">${escapeHtml(record.city)}</td>
           <td data-label="投递日期">${escapeHtml(formatDate(record.applicationDate))}</td>
           <td data-label="当前阶段"><span class="badge" data-stage="${escapeHtml(record.stage)}" title="${escapeHtml((record.timeline || []).map(m => `${m.stage}${m.at ? ' · ' + m.at : ''}${m.outcome ? ' · ' + (TERMINAL_OUTCOME_LABELS[m.outcome] || '') : ''}${m.done ? '（已完成）' : ''}${m.note ? '（' + m.note + '）' : ''}`).join('  →  ') || record.stage)}">${escapeHtml(record.stage)}</span>${outcome ? `<span class="stage-outcome-chip">${escapeHtml(TERMINAL_OUTCOME_LABELS[outcome] || '未分类')}</span>` : ''}${curDone ? '<span class="stage-done-chip" title="当前阶段已标记完成，尚未推进">已完成</span>' : ''}</td>
           <td class="schedule" data-label="最近时间"><div class="schedule-time ${overdue ? 'overdue' : ''}${settledShown ? ' is-settled' : ''}">${escapeHtml(nextEv ? `${nextEv.event.type} · ${nextEv.event.allDay ? formatDate(String(nextEv.event.at).slice(0, 10)) : formatDateTime(nextEv.event.at)}` : '暂未安排')}${overdue ? ' · 已过期' : ''}${settledChipHtml}</div><div class="schedule-text">${escapeHtml(record.recentSchedule || '—')}</div>${dlHtml}</td>
           <td data-label="下一步行动"><div class="next-action">${escapeHtml(record.nextAction || '—')}</div></td>
-          <td data-label="操作"><div class="row-actions">
+          <td data-label="操作"><div class="row-actions">${transferButton(record)}
             ${canAdvance ? `<button class="btn btn-soft btn-small" data-action="advance" data-id="${escapeHtml(record.id)}" type="button">推进</button>` : ''}
             ${canMarkDone ? `<button class="text-button${curDone ? ' is-on' : ''}" data-action="toggle-done" data-id="${escapeHtml(record.id)}" type="button" title="${curDone ? '取消完成标记（不改变当前阶段）' : '只标记这一步完成，不推进到下一阶段'}">${curDone ? '取消完成' : '标记完成'}</button>` : ''}
             ${!terminal ? `<button class="text-button" data-action="close-outcome" data-id="${escapeHtml(record.id)}" type="button">结束流程</button>` : ''}
@@ -2714,7 +2718,7 @@
       // 胶囊在折叠时也渲染——它就是折叠态的全部内容：不用展开也能扫读各岗位走到哪一步。
       function companyGroupRowHtml(key, groupRecords, isCollapsed) {
         const pills = groupRecords.map(record => `<button class="multi-company-item" type="button" data-id="${escapeHtml(record.id)}" data-tip-kind="record" data-tip-key="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.company)} · ${escapeHtml(record.position || '未填岗位')}，悬浮看详情，点击打开抽屉">
-              <span class="multi-company-pos">${escapeHtml(positionWithUnit(record.position || '未填岗位', record.orgUnit))}</span>
+              <span class="multi-company-pos">${seasonTag(record)}${escapeHtml(positionWithUnit(record.position || '未填岗位', record.orgUnit))}</span>
               <span class="badge badge-sm" data-stage="${escapeHtml(record.stage)}">${escapeHtml(record.stage)}</span>
             </button>`).join('');
         return `<tr class="company-group-row" data-group="${escapeHtml(key)}"><td colspan="8">

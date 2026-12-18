@@ -4966,6 +4966,10 @@
         if (!host) return;
         if (visibleCount > 0) { host.hidden = true; host.innerHTML = ''; return; }
         host.hidden = false;
+        if (!records.length && seasonScope.endsWith('-spring')) {
+          host.innerHTML = '<div class="empty-title">开始你的春招</div><p>当前还没有春招投递记录，可以新增岗位或复用秋招信息。</p><div class="empty-actions"><button class="btn btn-primary" data-empty-action="add">新增春招投递</button><button class="btn" data-choose-autumn>从秋招记录中选择</button></div>';
+          return;
+        }
         if (!records.length) {
           host.innerHTML = `<div class="empty-icon" aria-hidden="true"><svg><use href="#i-stack"/></svg></div>
             <div class="empty-title">还没有投递记录</div>
@@ -5052,13 +5056,13 @@
           : '';
         return `<tr data-id="${escapeHtml(record.id)}" data-is-offer="${record.stage === 'Offer'}" data-company="${escapeHtml(key)}">
           <td data-label="编号"><span class="record-no">#${recordNo.get(record.id) || '0000'}</span></td>
-          <td data-label="公司 / 岗位"><div class="company">${companyHtml}${record.orgUnit ? `<span class="company-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}${chipHtml}${companyTypeChipHtml(record.companyType)}</div><div class="position">${escapeHtml(record.position)}</div></td>
+          <td data-label="公司 / 岗位"><div class="company">${seasonTag(record)}${companyHtml}${record.orgUnit ? `<span class="company-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}${chipHtml}${companyTypeChipHtml(record.companyType)}</div><div class="position">${escapeHtml(record.position)}</div></td>
           <td data-label="城市">${escapeHtml(record.city)}</td>
           <td data-label="投递日期">${escapeHtml(formatDate(record.applicationDate))}</td>
           <td data-label="当前阶段"><span class="badge" data-stage="${escapeHtml(record.stage)}" title="${escapeHtml((record.timeline || []).map(m => `${m.stage}${m.at ? ' · ' + m.at : ''}${m.outcome ? ' · ' + (TERMINAL_OUTCOME_LABELS[m.outcome] || '') : ''}${m.done ? '（已完成）' : ''}${m.note ? '（' + m.note + '）' : ''}`).join('  →  ') || record.stage)}">${escapeHtml(record.stage)}</span>${outcome ? `<span class="stage-outcome-chip">${escapeHtml(TERMINAL_OUTCOME_LABELS[outcome] || '未分类')}</span>` : ''}${curDone ? '<span class="stage-done-chip" title="当前阶段已标记完成，尚未推进">已完成</span>' : ''}</td>
           <td class="schedule" data-label="最近时间"><div class="schedule-time ${overdue ? 'overdue' : ''}${settledShown ? ' is-settled' : ''}">${escapeHtml(nextEv ? `${nextEv.event.type} · ${nextEv.event.allDay ? formatDate(String(nextEv.event.at).slice(0, 10)) : formatDateTime(nextEv.event.at)}` : '暂未安排')}${overdue ? ' · 已过期' : ''}${settledChipHtml}</div><div class="schedule-text">${escapeHtml(record.recentSchedule || '—')}</div>${dlHtml}</td>
           <td data-label="下一步行动"><div class="next-action">${escapeHtml(record.nextAction || '—')}</div></td>
-          <td data-label="操作"><div class="row-actions">
+          <td data-label="操作"><div class="row-actions">${transferButton(record)}
             ${canAdvance ? `<button class="btn btn-soft btn-small" data-action="advance" data-id="${escapeHtml(record.id)}" type="button">推进</button>` : ''}
             ${canMarkDone ? `<button class="text-button${curDone ? ' is-on' : ''}" data-action="toggle-done" data-id="${escapeHtml(record.id)}" type="button" title="${curDone ? '取消完成标记（不改变当前阶段）' : '只标记这一步完成，不推进到下一阶段'}">${curDone ? '取消完成' : '标记完成'}</button>` : ''}
             ${!terminal ? `<button class="text-button" data-action="close-outcome" data-id="${escapeHtml(record.id)}" type="button">结束流程</button>` : ''}
@@ -5091,7 +5095,7 @@
       // 胶囊在折叠时也渲染——它就是折叠态的全部内容：不用展开也能扫读各岗位走到哪一步。
       function companyGroupRowHtml(key, groupRecords, isCollapsed) {
         const pills = groupRecords.map(record => `<button class="multi-company-item" type="button" data-id="${escapeHtml(record.id)}" data-tip-kind="record" data-tip-key="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.company)} · ${escapeHtml(record.position || '未填岗位')}，悬浮看详情，点击打开抽屉">
-              <span class="multi-company-pos">${escapeHtml(positionWithUnit(record.position || '未填岗位', record.orgUnit))}</span>
+              <span class="multi-company-pos">${seasonTag(record)}${escapeHtml(positionWithUnit(record.position || '未填岗位', record.orgUnit))}</span>
               <span class="badge badge-sm" data-stage="${escapeHtml(record.stage)}">${escapeHtml(record.stage)}</span>
             </button>`).join('');
         return `<tr class="company-group-row" data-group="${escapeHtml(key)}"><td colspan="8">
@@ -6574,10 +6578,13 @@
         if (!box) return;
         const companyInput = $('#company'), positionInput = $('#position');
         const company = String((companyInput && companyInput.value) || '').trim();
+        const seasonId = $('#recordSeason')?.value || '';
+        const history = $('#seasonHistory');
+        if (history) history.innerHTML = historyHtml({id:editingId,seasonId,company,applicationUrl:$('#applicationUrl')?.value});
         if (company.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
         const key = companyGroupKey({ company });
         // 编辑态排除自身：否则编辑一条记录时会把自己也算成「已有岗位」
-        const siblings = records.filter(record => record.id !== editingId && sameCompanyGroup(companyGroupKey(record), key));
+        const siblings = records.filter(record => (record.seasonId || '') === seasonId && record.id !== editingId && sameCompanyGroup(companyGroupKey(record), key));
         if (!siblings.length) { box.hidden = true; box.innerHTML = ''; return; }
         const loose = loosePositionSlug(String((positionInput && positionInput.value) || ''));
         const items = siblings.slice(0, 4).map(record => {
@@ -6881,8 +6888,8 @@
         return `<button class="board-card${stalled ? ' is-stalled' : ''}${curDone && !terminal ? ' is-done' : ''}" type="button" draggable="true" data-id="${escapeHtml(record.id)}" style="--company-color:${companyColor(key)}" title="${escapeHtml(record.company)} · ${escapeHtml(record.position)}">
           <div class="board-card-company">${escapeHtml(record.company)}${record.orgUnit ? `<span class="board-card-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}</div>
           <div class="board-card-position">${escapeHtml(record.position || '—')}</div>
-          <div class="board-card-meta">${dots}${companyTypeChipHtml(record.companyType)}${chips.join('')}</div>
-        </button>`;
+          <div class="board-card-meta">${seasonTag(record)}${dots}${companyTypeChipHtml(record.companyType)}${chips.join('')}</div>
+        </button>${transferButton(record)}`;
       }
 
       function renderBoard() {
@@ -7095,7 +7102,7 @@
         const notes = Array.isArray(record.notes) ? record.notes : [];
         if (body) {
           body.innerHTML = `
-            <div class="drawer-section"><h3>里程碑时间线</h3>${stepsHtml(record)}</div>
+            <div class="drawer-section">${seasonTag(record,true)} ${transferButton(record)}${historyHtml(record)}</div><div class="drawer-section"><h3>里程碑时间线</h3>${stepsHtml(record)}</div>
             <div class="drawer-section"><h3>关键信息</h3><dl class="drawer-facts">${facts.map(fact => `<div class="drawer-fact"><dt>${escapeHtml(fact.label)}</dt><dd>${HTML_FACT_LABELS.includes(fact.label) ? fact.value : escapeHtml(fact.value)}</dd></div>`).join('')}</dl></div>
             ${mailRefs.length ? `<div class="drawer-section"><h3>相关邮件（${mailRefs.length}）</h3><div class="mail-ref-list">${mailRefs.slice().reverse().map(ref => {
               // v4.22.0：正文从归档里按 mailId 取（同一封只存一份）；取不到就如实说快照缺失，
@@ -7681,6 +7688,15 @@
         if (!sampleDataMode && !seasonConfig.migrationVersion && records.some(r=>!r.seasonId) && !document.querySelector('dialog[open]')) openClassification(false);
       }
       function bindSeasonUI() {
+      document.addEventListener('click',e=>{
+        const target=e.target.closest('[data-transfer],[data-choose-autumn]');
+        if (!target) return;
+        e.stopPropagation();
+        if (target.dataset.transfer) startTransfer(target.dataset.transfer); else chooseAutumn();
+      },true);
+      $('#recordSeason').onchange = updateSameCompanyHint;
+      $('#applicationUrl').addEventListener('input',scheduleSameCompanyHint);
+      $('#allOffers').onchange = () => { selectedOfferIds.clear(); renderOffersView(); };
       document.addEventListener('change', e => {
         if (e.target.matches('[data-season-year]')) {
           if (e.target.value === 'manage') { renderSeasonBar(); manageSeasons(); }
@@ -7695,6 +7711,39 @@
       $('#moveRecords').onclick = () => openClassification(true);
       $('#seasonSettings').onclick = manageSeasons;
       $('#seasonReload').onclick = () => location.reload();
+      }
+      function historyHtml(seed) {
+        const history = findHistoricalApplications(records,seed);
+        if (!history.length) return '';
+        return `<details><summary>历史投递 · ${history.length} 条</summary>${history.map(r => {
+          const top = r.timeline.map(m=>m.stage).filter(s=>s!=='已结束').sort((a,b)=>stageOrder(b)-stageOrder(a))[0];
+          return `<div>${seasonTag(r,true)} ${escapeHtml(r.company)} · ${escapeHtml(r.position)}<br>最高阶段 ${escapeHtml(top || '—')} · ${escapeHtml(r.stage)} · ${r.notes.length} 条笔记${r.notes.map(n=>`<p>${escapeHtml(n.text)}</p>`).join('')}</div>`;
+        }).join('')}</details>`;
+      }
+      function transferButton(r) {
+        return r.seasonId?.endsWith('-autumn') ? `<button type="button" class="text-button" data-transfer="${escapeHtml(r.id)}">转投春招</button>` : '';
+      }
+      function startTransfer(id) {
+        const source = records.find(r=>r.id===id);
+        if (!source?.seasonId?.endsWith('-autumn')) return;
+        const target = source.seasonId.replace('autumn','spring');
+        const previous = () => records.find(r=>r.sourceRecordId===id && r.seasonId===target);
+        if (previous()) { openRecordDrawer(previous().id); return showToast('已转投，正在查看春招记录'); }
+        seasonModal('转投至'+scopeName(target),`<strong>${escapeHtml(source.company)} · ${escapeHtml(source.position)}</strong><p>保留机构、城市、企业性质。新岗位从待投递开始，原记录和面经完整保留。</p>${[['url','投递网址（请核对有效性）'],['referral','内推联系方式'],['intent','意向度'],['salary','参考薪资']].map(([key,label])=>`<label><input type="checkbox" id="copy-${key}" ${key==='url'?'checked':''}> ${label}</label>`).join('')}`, '创建春招记录', async dialog => {
+          const opts = Object.fromEntries(['url','referral','intent','salary'].map(k=>[k,$('#copy-'+k).checked]));
+          const draft = normalizeRecord({...createTransferDraft(source,target,opts),seasonUpdatedAt:Date.now()});
+          const result = await resolveDuplicate(findDuplicateRecord(records,draft),draft);
+          if (result.action === 'cancel' || !dialog.open || previous()) return;
+          if (result.action === 'edit') { dialog.close(); return openRecordDrawer(result.target.id); }
+          records.unshift(draft);
+          if (!saveRecords('已加入春招待投递')) { records.shift(); return; }
+          dialog.close(); setScope(target); openRecordDrawer(draft.id);
+        });
+      }
+      function chooseAutumn() {
+        const list = getScopedRecords(records,seasonScope.replace('spring','autumn'));
+        if (!list.length) return showToast('该届暂无秋招记录');
+        seasonModal('从秋招记录中选择',`<select class="control" id="autumnSource">${list.map(r=>`<option value="${escapeHtml(r.id)}">${escapeHtml(r.company)} · ${escapeHtml(r.position)}</option>`).join('')}</select>`,'下一步',dialog=>{const id=$('#autumnSource').value;dialog.close();startTransfer(id);});
       }
 
       // syncNow 读到邮件文件后调用：存原始建议 + meta，再按本机 mailState 过滤（缺失/损坏已在调用方静默处理）

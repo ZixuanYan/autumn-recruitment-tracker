@@ -48,10 +48,13 @@
         if (!box) return;
         const companyInput = $('#company'), positionInput = $('#position');
         const company = String((companyInput && companyInput.value) || '').trim();
+        const seasonId = $('#recordSeason')?.value || '';
+        const history = $('#seasonHistory');
+        if (history) history.innerHTML = historyHtml({id:editingId,seasonId,company,applicationUrl:$('#applicationUrl')?.value});
         if (company.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
         const key = companyGroupKey({ company });
         // 编辑态排除自身：否则编辑一条记录时会把自己也算成「已有岗位」
-        const siblings = records.filter(record => record.id !== editingId && sameCompanyGroup(companyGroupKey(record), key));
+        const siblings = records.filter(record => (record.seasonId || '') === seasonId && record.id !== editingId && sameCompanyGroup(companyGroupKey(record), key));
         if (!siblings.length) { box.hidden = true; box.innerHTML = ''; return; }
         const loose = loosePositionSlug(String((positionInput && positionInput.value) || ''));
         const items = siblings.slice(0, 4).map(record => {
@@ -355,8 +358,8 @@
         return `<button class="board-card${stalled ? ' is-stalled' : ''}${curDone && !terminal ? ' is-done' : ''}" type="button" draggable="true" data-id="${escapeHtml(record.id)}" style="--company-color:${companyColor(key)}" title="${escapeHtml(record.company)} · ${escapeHtml(record.position)}">
           <div class="board-card-company">${escapeHtml(record.company)}${record.orgUnit ? `<span class="board-card-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}</div>
           <div class="board-card-position">${escapeHtml(record.position || '—')}</div>
-          <div class="board-card-meta">${dots}${companyTypeChipHtml(record.companyType)}${chips.join('')}</div>
-        </button>`;
+          <div class="board-card-meta">${seasonTag(record)}${dots}${companyTypeChipHtml(record.companyType)}${chips.join('')}</div>
+        </button>${transferButton(record)}`;
       }
 
       function renderBoard() {
@@ -569,7 +572,7 @@
         const notes = Array.isArray(record.notes) ? record.notes : [];
         if (body) {
           body.innerHTML = `
-            <div class="drawer-section"><h3>里程碑时间线</h3>${stepsHtml(record)}</div>
+            <div class="drawer-section">${seasonTag(record,true)} ${transferButton(record)}${historyHtml(record)}</div><div class="drawer-section"><h3>里程碑时间线</h3>${stepsHtml(record)}</div>
             <div class="drawer-section"><h3>关键信息</h3><dl class="drawer-facts">${facts.map(fact => `<div class="drawer-fact"><dt>${escapeHtml(fact.label)}</dt><dd>${HTML_FACT_LABELS.includes(fact.label) ? fact.value : escapeHtml(fact.value)}</dd></div>`).join('')}</dl></div>
             ${mailRefs.length ? `<div class="drawer-section"><h3>相关邮件（${mailRefs.length}）</h3><div class="mail-ref-list">${mailRefs.slice().reverse().map(ref => {
               // v4.22.0：正文从归档里按 mailId 取（同一封只存一份）；取不到就如实说快照缺失，
