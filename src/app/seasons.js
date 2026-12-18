@@ -33,8 +33,10 @@
       function publishSeasonOptions() {
         window.postMessage({source:'AUTUMN_TRACKER',type:'SEASONS_PUSH',ids:seasonConfig.seasons.map(s=>s.id),defaultId:seasonConfig.defaultSeasonId},'*');
       }
+      let lastSeasonOptions = '';
       function renderSeasonBar() {
-        publishSeasonOptions();
+        const signature = JSON.stringify(seasonConfig);
+        if (lastSeasonOptions !== signature) { lastSeasonOptions = signature; publishSeasonOptions(); }
         const year = seasonScope.split('-')[0];
         const years = seasonYears();
         const base = years.includes(year) ? year : newSeasonId().slice(0,4);
@@ -52,7 +54,7 @@
         const {events,offers} = getCrossSeasonReminders(records,seasonScope,new Date());
         const host = $('#otherSeasons');
         host.hidden = !events.length && !offers.length;
-        host.innerHTML = host.hidden ? '' : `<details><summary>其他招聘季有 ${events.length} 项安排、${offers.length} 个待决定 Offer · 查看</summary>${[...events.map(i => [i.record,`${i.date} ${i.time} ${i.type}`]),...offers.map(r => [r,'Offer 待决定'])].map(([r,text]) => `<button class="text-button" data-other="${escapeHtml(r.id)}">${seasonTag(r,true)} ${escapeHtml(r.company)} · ${escapeHtml(text)}</button>`).join('')}<button class="text-button" data-scope="all">显示全部招聘季</button></details>`;
+        host.innerHTML = host.hidden ? '' : `<details><summary>其他招聘季 · ${[events.length && `${events.length} 项安排`,offers.length && `${offers.length} 个待决定 Offer`].filter(Boolean).join('、')} · 查看</summary>${[...events.map(i => [i.record,`${i.date} ${i.time} ${i.type}`]),...offers.map(r => [r,'Offer 待决定'])].map(([r,text]) => `<button class="text-button" data-other="${escapeHtml(r.id)}">${seasonTag(r,true)} ${escapeHtml(r.company)} · ${escapeHtml(text)}</button>`).join('')}<button class="text-button" data-scope="all">显示全部招聘季</button></details>`;
       }
       function seasonModal(title,html,action,accept) {
         const dialog = $('#seasonDialog');
@@ -117,15 +119,17 @@
       function openClassification(move) {
         const list = move ? getVisibleRecords() : records.filter(r => !r.seasonId);
         if (!list.length) return showToast('没有可整理的记录');
-        const target = move ? newSeasonId() : seasonConfig.defaultSeasonId.slice(0,4)+'-autumn';
-        const setup = `<label>毕业届别<input class="control" id="migrationYear" type="number" value="${target.slice(0,4)}"></label><label>历史记录归属<select class="control" id="migrationType"><option value="autumn">秋招</option><option value="spring">春招</option></select></label><label><input type="checkbox" id="startSpring" checked> 同时创建春招并设为默认</label>`;
+        const target = move ? (seasonScope.endsWith('-spring') ? seasonScope.replace('spring','autumn') : seasonScope.endsWith('-autumn') ? seasonScope.replace('autumn','spring') : newSeasonId()) : seasonConfig.defaultSeasonId.slice(0,4)+'-autumn';
+        const setup = `<label>毕业届别<input class="control" id="migrationYear" type="number" value="${target.slice(0,4)}"></label><label>历史记录归属<select class="control" id="migrationType"><option value="autumn">秋招</option><option value="spring">春招</option></select></label><label><input type="checkbox" id="startSpring" checked> 将同届春招设为默认（秋、春招均会创建）</label>`;
         const destination = () => move ? $('#moveSeason').value : AJA.buildSeasonId($('#migrationYear').value,$('#migrationType').value);
         const allowed = new Set(list.map(r => r.id));
         let preview;
         seasonModal(move ? '批量修改招聘季' : '欢迎使用校招投递管理器 5.0',`<p>共 ${list.length} 条${move ? '当前筛选记录' : '未分类记录'}。操作前会先验证完整快照。</p>${move ? `<label>目标招聘季<select class="control" id="moveSeason">${seasonOptions(target)}</select></label>` : setup}<div id="moveStats"></div><details ${move?'open':''}><summary>查看记录并排除例外</summary><label><input type="checkbox" id="moveAll"> 全选无冲突记录</label><div class="season-list" id="moveList"></div></details><button class="text-button" id="exportBefore">导出完整备份</button>`,move?'确认移动':'确认迁移',async dialog => {
           const selected = [...dialog.querySelectorAll('[data-move]:checked')].map(el => preview[Number(el.dataset.move)]);
           const ids = new Set(selected.map(x => x.record.id));
+          if (!destination()) throw new Error('请输入有效的四位毕业年份');
           if (move && !ids.size) throw new Error('请勾选记录');
+          if (move && !confirm(`确认将 ${ids.size} 条记录移至${scopeName(destination())}？其中 ${selected.filter(r=>r.conflict).length} 条重复候选会独立保留。`)) return;
           const nextScope = move ? destination() : $('#startSpring').checked ? destination().slice(0,4)+'-spring' : destination();
           await commitClassification(ids,destination(),move,!move && $('#startSpring').checked);
           dialog.close(); setScope(nextScope);
@@ -149,9 +153,13 @@
           $('#seasonReload').hidden = false;
         });
         await initializeDataSafety();
+        if (restorePaused) showToast('已暂停自动云同步。请核对恢复结果后手动同步');
         initializeCloudSync();
         if (syncConfig.token) await syncNow('auto');
-        if (!sampleDataMode && !seasonConfig.migrationVersion && records.some(r=>!r.seasonId) && !document.querySelector('dialog[open]')) openClassification(false);
+        if (!sampleDataMode && !restorePaused && !seasonConfig.migrationVersion && records.some(r=>!r.seasonId) && !document.querySelector('dialog[open]')) {
+          if (seasonScope !== 'all') setScope('all');
+          openClassification(false);
+        }
       }
       function bindSeasonUI() {
       document.addEventListener('click',e=>{
@@ -194,13 +202,13 @@
         if (!source?.seasonId?.endsWith('-autumn')) return;
         const target = source.seasonId.replace('autumn','spring');
         const previous = () => records.find(r=>r.sourceRecordId===id && r.seasonId===target);
-        if (previous()) { openRecordDrawer(previous().id); return showToast('已转投，正在查看春招记录'); }
+        if (previous()) { setScope(target); openRecordDrawer(previous().id); return showToast('已转投，正在查看春招记录'); }
         seasonModal('转投至'+scopeName(target),`<strong>${escapeHtml(source.company)} · ${escapeHtml(source.position)}</strong><p>保留机构、城市、企业性质。新岗位从待投递开始，原记录和面经完整保留。</p>${[['url','投递网址（请核对有效性）'],['referral','内推联系方式'],['intent','意向度'],['salary','参考薪资']].map(([key,label])=>`<label><input type="checkbox" id="copy-${key}" ${key==='url'?'checked':''}> ${label}</label>`).join('')}`, '创建春招记录', async dialog => {
           const opts = Object.fromEntries(['url','referral','intent','salary'].map(k=>[k,$('#copy-'+k).checked]));
           const draft = normalizeRecord({...createTransferDraft(source,target,opts),seasonUpdatedAt:Date.now()});
           const result = await resolveDuplicate(findDuplicateRecord(records,draft),draft);
           if (result.action === 'cancel' || !dialog.open || previous()) return;
-          if (result.action === 'edit') { dialog.close(); return openRecordDrawer(result.target.id); }
+          if (result.action === 'edit') { dialog.close(); return openDialog(result.target); }
           records.unshift(draft);
           if (!saveRecords('已加入春招待投递')) { records.shift(); return; }
           dialog.close(); setScope(target); openRecordDrawer(draft.id);

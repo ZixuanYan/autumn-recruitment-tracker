@@ -1,4 +1,4 @@
-秋招投递管理器｜快速使用说明
+校招投递管理器｜快速使用说明
 
 在线版：
 https://zixuanyan.github.io/autumn-recruitment-tracker/
@@ -8,7 +8,7 @@ https://zixuanyan.github.io/autumn-recruitment-tracker/
 3. Android 请用 Chrome 打开，点击“安装到手机”或“添加到主屏幕”。
 4. 浏览器插件仅支持电脑 Chrome/Edge。插件 ZIP 必须先解压，再到扩展程序页面通过“加载已解压的扩展程序”安装。
 5. 新增、编辑、删除和推进阶段后，数据会自动保存在当前设备的当前浏览器中。
-6. 每个人的数据互相独立，不会上传到 GitHub，也不会被别人看到。
+6. 默认只保存在本机。开启云同步时会上传到自己的 Gist，建议设置同步口令。
 7. 电脑、手机、不同浏览器之间默认不会自动同步。可以开启“云同步”（需自己的 GitHub 访问令牌）跨设备修改，或先导出 JSON，再在新设备导入。
 8. 清理浏览器网站数据、使用无痕模式或卸载浏览器可能导致记录丢失，请定期导出备份。
 9. 招聘网站结构可能改变，插件识别出的公司、岗位、城市必须在保存前人工核对。
@@ -17,5 +17,7 @@ https://zixuanyan.github.io/autumn-recruitment-tracker/
 docs/安装与使用教程.md
 docs/数据保存与迁移.md
 
-版本：网页 v4.38.0｜插件 v5.7.1
+版本：网页 v5.0.0｜插件 v6.0.0
 数据存储标识：autumnRecruitmentTracker.records.v1
+
+招聘季管理：先备份并刷新所有旧页面，再确认秋招归属。可以在工具中修改届别和默认季。单条转投创建独立的待投递岗位。完整 JSON 包含全部招聘季。

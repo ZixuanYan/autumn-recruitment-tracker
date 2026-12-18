@@ -1,8 +1,10 @@
-# 秋招求职与简历助手（Chrome/Edge 扩展 v5.7.1）
+# 校招求职与简历助手（Chrome/Edge 扩展 v6.0.0）
 
-网申页采集端浏览器扩展（Manifest V3）：**简历字段点击速填 + 岗位一键收录 + 暂存箱**。与网页版 [秋招投递管理器](https://github.com/ZixuanYan/autumn-recruitment-tracker) 配套使用，插件负责采集与速填，网页版负责管理与跨设备同步。
+网申页采集端浏览器扩展（Manifest V3）：**简历字段点击速填 + 岗位一键收录 + 暂存箱**。与网页版 [校招投递管理器](https://github.com/ZixuanYan/autumn-recruitment-tracker) 配套使用，插件负责采集与速填，网页版负责管理与跨设备同步。
 
 > 本目录是 monorepo `autumn-recruitment-tracker` 的浏览器扩展部分（网页版管理器在仓库根目录）。安装：Chrome/Edge 扩展页开启开发者模式 →「加载已解压的扩展程序」→ 选择本 `extension/` 文件夹。
+
+> **v6.0.0** 支持按毕业届别和招聘季收录、筛选暂存箱。请刷新管理器网页后再收录。
 
 > **v5.7.1 调整**：修复 Side Panel 简历字段无法连续右键复制的问题。补齐剪贴板写入权限、串行化连续复制请求，并在 Clipboard API 被拒绝时回退到兼容复制路径；左键快速输入逻辑未改动。
 
@@ -136,7 +138,7 @@ v5.1.0 起 `common/` 里不再有 `company-key.js` 与 `default-resume.js`——
 
 ## 版本
 
-- 扩展：v5.7.1（连续右键复制修复：补齐剪贴板权限、串行写入与兼容回退；识别准确性四层修复见 v5.7.0，页面胶囊移除与 content 注入瘦身见 v5.6.0）
+- 扩展：v6.0.0（连续右键复制修复：补齐剪贴板权限、串行写入与兼容回退；识别准确性四层修复见 v5.7.0，页面胶囊移除与 content 注入瘦身见 v5.6.0）
 - 存储键：`autumnRecruitmentTracker.resume.v1` / `autumnRecruitmentTracker.pending.v1` / `autumnRecruitmentTracker.learn.v1`（v5.7.0 识别纠正记忆；v5.6.0 起胶囊位置的 `ui.v1` 键已随胶囊删除，storage 里的旧值属无害残留）
 
 ### v5.0.0 UI 重构要点

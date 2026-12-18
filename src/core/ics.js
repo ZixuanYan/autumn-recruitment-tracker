@@ -23,7 +23,7 @@
         return '';
       }
       // 生成 .ics 日历文件内容（VCALENDAR + 每事件一个 VEVENT），CRLF 换行
-      function buildIcs(events, calName = '秋招投递日程') {
+      function buildIcs(events, calName = '校招投递日程') {
         const now = new Date();
         const lines = [
           'BEGIN:VCALENDAR',
@@ -68,7 +68,7 @@
             // UID 用事件 id 而不是类型：同一条记录可以有多个同类型事件（两次面试），
             // 用类型做后缀会生成重复 UID，严格日历会合并或丢弃其中一个。
             `UID:${icsEscape(ev.aggregate
-              ? `mail-${ev.aggregate.mailId}-${ev.date}-${ev.type}`
+              ? `mail-${ev.aggregate.mailId}-${ev.date}-${ev.type}${r.seasonId ? '-'+r.seasonId : ''}`
               : `${r.id || 'unknown'}-${(ev.event && ev.event.id) || `${ev.type}-${ev.date || deadlineAt.slice(0, 10)}`}`)}@autumn-recruitment-tracker`,
             `DTSTAMP:${icsUtc(now)}`,
             ev.allDay ? `DTSTART;VALUE=DATE:${icsLocal(start, true)}` : `DTSTART:${icsLocal(start, false)}`,

@@ -1,5 +1,5 @@
 /**
- * 秋招求职与简历助手 - Content Script 06/06 与网页版管理器的桥接
+ * 校招求职与简历助手 - Content Script 06/06 与网页版管理器的桥接
  * 在网页版管理器页面（zixuanyan.github.io/autumn-recruitment-tracker）承担两个职责：
  * 1. 消息中继：background 定位到本标签页后，把招聘页收录的记录转发给页面
  *    （CAPTURE_SUBMIT），由页面弹窗人工确认后入库并自动云同步；
@@ -68,7 +68,7 @@ if (IS_TRACKER_PAGE) {
   let bridgeBrokenNotified = false;
   function notifyBridgeBroken(reason, what) {
     const text = typeof reason === 'string' ? reason : (reason && reason.message) || String(reason || '');
-    console.warn(`[秋招求职与简历助手] ${what}失败：${text}`);
+    console.warn(`[校招求职与简历助手] ${what}失败：${text}`);
     if (bridgeBrokenNotified) return;
     bridgeBrokenNotified = true;
     // 插件在管理器页面无法直接调用页面的 toast（isolated world + 侧边栏未挂载时 showToast 会静默失效），
@@ -123,7 +123,7 @@ if (IS_TRACKER_PAGE) {
       // 页面脚本可能未就绪：停止驱动，保留暂存队列，用户可刷新后重试，绝不丢数据
       driveAborted = true;
       awaitingId = null;
-      console.warn('[秋招求职与简历助手] 确认弹窗迟迟未打开，已暂停暂存箱驱动（数据保留，刷新页面可重试）');
+      console.warn('[校招求职与简历助手] 确认弹窗迟迟未打开，已暂停暂存箱驱动（数据保留，刷新页面可重试）');
     }, 1200);
   }
 
@@ -190,5 +190,5 @@ if (IS_TRACKER_PAGE) {
   setTimeout(requestResumeFromTracker, 800);
   setTimeout(requestResumeFromTracker, 2500);
 
-  console.log('[秋招求职与简历助手] 桥接中继已就绪');
+  console.log('[校招求职与简历助手] 桥接中继已就绪');
 }

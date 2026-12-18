@@ -224,12 +224,15 @@ check('未知 reason 回退显示原文，便于发现两端枚举漂移', () =>
 
 section('mailCardHtml 匹配分支');
 const baseSug = {
+  graduationYear:2027, seasonType:'autumn',
   id: 'uid-1', sourceUid: 1, company: '腾讯科技（深圳）有限公司', position: '后端', emailType: '面试邀请',
   confidence: 0.8, subject: '面试邀请', summary: '二面通知', from: 'hr@t.com', receivedAt: '2026-09-05T10:00:00Z',
   proposed: { milestone: { stage: '二面', at: '2026-09-12', note: '邮件·面试邀请' }, scheduleAt: '2026-09-12T14:30', recentSchedule: '二面 · 线上', nextAction: '准备项目' }
 };
 check('1 命中 → single + data-target-id + 应用所选 + 高置信默认勾选', () => {
   sandbox.records = [{ id: 'r1', seasonId:'2027-autumn', company: '腾讯', position: '后端', stage: '一面' }];
+  const uncertain = sandbox.mailCardHtml({...baseSug, seasonType:''});
+  assert.ok(uncertain.includes('mail-target-check') && !uncertain.includes('data-target-id="r1"'));
   const h = sandbox.mailCardHtml(baseSug);
   assert.ok(h.includes('mail-match single'));
   assert.ok(h.includes('data-target-id="r1"'));
@@ -678,9 +681,6 @@ function extractConst(src, name) {
 // v4.26.0：renderDrawer 的「相关邮件」要过链接白名单，而 sanitizeMailLinks 读这个顶层常量
 // （声明在 bootstrap 段，不在被抽取的块里）。照 extractConst 的规矩现场求值，不复制字面量。
 const MAIL_LINK_MAX_LIVE = extractConst(html, 'MAIL_LINK_MAX');
-// CORE_START 仍然要留着：下面的 insightSection 用它当**结束边界**（洞察段 = INSIGHT_START
-// 一直到 CORE 块之前）。CORE_END 随 coreBlock 改造成了死代码，删掉。
-const CORE_START = '/*__CORE_PURE_START__*/';
 const INSIGHT_START = '      // ===== 洞察面板（v4.4.0）：漏斗 / 节奏 / 停留 / 指标 / 卡点，全部由 records+timeline 派生 =====';
 const V44_START = '      // ================= 台账视图增强（v4.4.0）：UI 偏好 / 看板 / 详情抽屉 / ⌘K 命令面板 =================';
 // 阶段 3：这两块已拆成 src/core/ 与 src/mail/pure.js，按 bundle.js 清单加载，
@@ -690,7 +690,7 @@ const V44_START = '      // ================= 台账视图增强（v4.4.0）：U
 // insightSection / v44Section / v45Section 三段仍在 app/ 的 DOM 层里，本轮没拆，继续用 extractBlock。
 const coreBlock = loadSrc.coreSrc;
 const mailPureBlock = loadSrc.mailSrc;
-const insightSection = extractBlock(html, INSIGHT_START, CORE_START);
+const insightSection = extractBlock(html, INSIGHT_START, "      // ================= 查重统一处置（v4.5.0）=================");
 const v44Section = extractBlock(html, V44_START, START);
 const getVisibleRecordsSrc = extractFunction(html, 'getVisibleRecords');
 const applyAdvanceSrc = extractFunction(html, 'applyAdvance');

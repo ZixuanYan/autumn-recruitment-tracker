@@ -432,11 +432,13 @@ check('保存：走 PUSH_TO_TRACKER，applicationUrl 用目标页而非面板自
   });
   el('p-scan-btn').fire('click');
   await settle();
+  el('p-season').value = '2027-spring';
   el('cap-save-btn').fire('click');
   await settle();
 
   const push = state.sent.find(m => m.type === 'PUSH_TO_TRACKER');
   assert.ok(push, '没有发出 PUSH_TO_TRACKER');
+  assert.strictEqual(push.record.seasonId,'2027-spring');
   assert.strictEqual(push.record.company, '字节跳动');
   assert.strictEqual(push.record.applicationUrl, 'https://job.bytedance.com/x',
     '投递链接必须是目标页的 URL；面板自己的 location 是 chrome-extension:// 地址，存进去就是废数据');
@@ -458,9 +460,10 @@ check('管理器没打开时回落暂存箱，并刷新暂存列表', async () =
   el('p-scan-btn').fire('click');
   await settle();
   state.sent.length = 0;
+  el('p-season').value = '2027-spring';
   el('cap-save-btn').fire('click');
   await settle();
-  assert.ok(state.sent.some(m => m.type === 'SAVE_JOB_RECORD'), '管理器未打开时应回落暂存箱，不能丢数据');
+  assert.ok(state.sent.some(m => m.type === 'SAVE_JOB_RECORD' && m.record.seasonId === '2027-spring'), '管理器未打开时应回落暂存箱，不能丢数据');
   assert.ok(state.sent.some(m => m.type === 'GET_PENDING_RECORDS'), '保存后应刷新暂存列表');
 });
 

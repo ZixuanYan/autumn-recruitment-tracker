@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "秋招求职与简历助手",
-  "version": "5.7.1",
-  "description": "秋招网申采集端：侧边面板内一键提取收录岗位与暂存、简历字段点击速填（左键填入聚焦框、右键复制、可搜索）。配合网页版管理器实现跨设备同步。",
+  "name": "校招求职与简历助手",
+  "version": "6.0.0",
+  "description": "校招网申采集端：侧边面板内一键提取收录岗位与暂存、简历字段点击速填（左键填入聚焦框、右键复制、可搜索）。配合网页版管理器实现跨设备同步。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -28,7 +28,7 @@
     "default_path": "panel/panel.html"
   },
   "action": {
-    "default_title": "打开秋招求职助手侧边面板",
+    "default_title": "打开校招求职助手侧边面板",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -57,7 +57,7 @@
   "commands": {
     "toggle-sidebar": {
       "suggested_key": { "default": "Ctrl+Shift+F", "mac": "Command+Shift+F" },
-      "description": "打开秋招求职助手侧边面板"
+      "description": "打开校招求职助手侧边面板"
     }
   }
 }

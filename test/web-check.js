@@ -2179,7 +2179,7 @@ check('插件版本号 11 处一致（补的缺口：此前插件版本无任何
     'manifest.json 的 version': manifestVersion,
     'constants.js 的 AJA.VERSION': /root\.AJA\.VERSION = '([^']+)'/.exec(read('extension/common/constants.js'))[1],
     'download.html 插件卡片 meta': /插件 v([0-9.]+)/.exec(read('download.html'))[1],
-    'download.html 下载文件名': /秋招求职与简历助手-v([0-9.]+)\.zip/.exec(read('download.html'))[1],
+    'download.html 下载文件名': /校招求职与简历助手-v([0-9.]+)\.zip/.exec(read('download.html'))[1],
     'download.html 页脚': /插件 v([0-9.]+)<br>/.exec(read('download.html'))[1],
     'README.md 下载表格': /插件 v([0-9.]+)/.exec(read('README.md'))[1],
     'README.md 版本小节': /浏览器插件：v([0-9.]+)/.exec(read('README.md'))[1],

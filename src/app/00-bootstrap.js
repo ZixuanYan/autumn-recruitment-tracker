@@ -403,7 +403,7 @@
       const RESUME_KV_SECTIONS = ['优先信息', '基本信息', '竞赛与技能'];
       const RESUME_EXP_SECTIONS = ['教育经历', '实习经历', '项目经历'];
       const SCHEMA_VERSION = 2;
-      const APP_VERSION = '4.38.0';
+      const APP_VERSION = '5.0.0';
       const SAFETY_DB_NAME = 'autumnRecruitmentTracker.safety.v1';
       const SYNC_KEY = 'autumnRecruitmentTracker.sync.v1';
       const TOMBSTONE_KEY = 'autumnRecruitmentTracker.tombstones.v1';
@@ -435,9 +435,9 @@
         offerRules.updatedAt = new Date().toISOString();
         try { localStorage.setItem(OFFER_RULES_STORAGE_KEY, JSON.stringify(offerRules)); } catch (_) {}
       }
-      // core/offers.js 在本段之后拼入；评分规则需等其纯函数初始化后再从本机读取。
+      // 先初始化核心模块，再读取含 Offer 的历史记录。
       let offerRules = null;
-      // Offer 模块在本文件之后拼入。未完成初始化前不能主动渲染 Offer，
+      // 未完成初始化前不能主动渲染 Offer，
       // 否则会在模块级 let 状态变量初始化前触发 TDZ，阻断整个页面启动。
       let offerModuleReady = false;
       let primaryLoadState = 'unknown';
@@ -458,14 +458,16 @@
       const SEASON_KEY = 'autumnRecruitmentTracker.seasons.v1';
       const SCOPE_KEY = 'autumnRecruitmentTracker.seasonScope.v1';
       const TX_KEY = 'autumnRecruitmentTracker.migration.v1';
-      let seasonBusy = false, staleTab = false, restorePaused = false;
+      let seasonBusy = false, staleTab = false, restorePaused = readSetting(SEASON_KEY+'.paused', false);
       function readSetting(key, fallback) {
         try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
       }
+/*__MODULE:core__*/
       restoreSeasonJournal();
       let records = loadRecords();
       let seasonConfig = normalizeSeasonConfig(readSetting(SEASON_KEY, null), records);
       let seasonScope = readSetting(SCOPE_KEY, records.length ? 'all' : seasonConfig.defaultSeasonId);
+      if (!['all','none',...seasonConfig.seasons.flatMap(s=>[s.id,String(s.graduationYear)])].includes(seasonScope)) seasonScope = 'all';
       function scopedRecords() { return getScopedRecords(records, seasonScope); }
       // 刷新恢复标记：loadRecords 播种时会 setSampleMode(true)；若上次会话已载入/播种过示例，
       // flag 仍在 localStorage → 读回。keep / 清空 / 快照恢复 / 云同步丢弃都会删 flag。
@@ -573,7 +575,7 @@
           console.warn('无法读取本地记录', error);
         }
         const initial = [];
-        // 标记「当前台账是示例数据」：首启引导会明确告知并提供一键清空，避免用户误把示例当成自己的投递
+        // 新用户从空白台账开始，由用户主动载入示例。
         setSampleMode(false);
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(initial)); } catch (error) { console.warn(error); }
         return initial;
@@ -705,6 +707,7 @@
         return left.every(item => {
           const other = map.get(item.id);
           return other && other.updatedAt === item.updatedAt && other.stage === item.stage
+            && JSON.stringify(other.mailRefs || []) === JSON.stringify(item.mailRefs || [])
             && other.seasonId === item.seasonId && other.seasonUpdatedAt === item.seasonUpdatedAt && other.sourceRecordId === item.sourceRecordId
             && other.company === item.company && other.position === item.position;
         });
@@ -906,7 +909,7 @@
         const created = await gistRequest('/gists', {
           method: 'POST',
           body: JSON.stringify({
-            description: '秋招投递管理器云同步数据（自动创建，请勿删除）',
+            description: '校招投递管理器云同步数据（自动创建，请勿删除）',
             public: false,
             files: { [await vaultFileName(syncConfig.passphrase)]: { content: '{}' } }
           })
@@ -918,7 +921,7 @@
       }
 
       async function pushSyncState() {
-        const envelope = { ...createEnvelope(records), tombstones };
+        const envelope = JSON.parse(JSON.stringify({ ...createEnvelope(records), tombstones }));
         let payload = envelope;
         if (syncConfig.passphrase) {
           if (!(self.crypto && crypto.subtle)) throw new Error('当前环境不支持加密，请清空同步口令或改用 https 访问');
@@ -926,10 +929,11 @@
         }
         const vaultName = await vaultFileName(syncConfig.passphrase);
         const files = { [vaultName]: { content: JSON.stringify(payload) } };
+        if (staleTab) throw new Error('台账已变化，请刷新');
         const written = await gistRequest(`/gists/${syncConfig.gistId}`, {
           method: 'PATCH',
           body: JSON.stringify({
-            description: '秋招投递管理器云同步数据（自动创建，请勿删除）',
+            description: '校招投递管理器云同步数据（自动创建，请勿删除）',
             files
           })
         });
@@ -943,6 +947,7 @@
         if (syncBusy || seasonBusy || staleTab) return;
         if (restorePaused && (trigger !== 'manual' || !confirm('确认恢复云同步并合并当前数据？'))) return;
         restorePaused = false;
+        localStorage.removeItem(SEASON_KEY+'.paused');
         if (!syncConfig.token) {
           if (trigger === 'manual') openSyncDialog();
           return;
@@ -1010,7 +1015,8 @@
             try {
               remote = await parseSyncPayload(cloud.legacyContent, syncConfig.passphrase);
               migrateLegacy = true;
-            } catch (_) {
+            } catch (error) {
+              if (error.message.includes('更新版本')) throw error;
               remote = null;
             }
           }
@@ -1055,11 +1061,13 @@
           const configBefore = JSON.stringify(seasonConfig);
           seasonConfig = normalizeSeasonConfig(seasonConfig, mergedRecords, remote?.seasonConfig);
           const localChanged = configBefore !== JSON.stringify(seasonConfig) || !sameRecordSet(mergedRecords, records) || !sameTombstoneSet(mergedTombstones, tombstones);
+          if (staleTab) throw new Error('其他页面已修改台账，请刷新重试');
           if (localChanged || offerRulesChanged) {
+            if (remote?.seasonConfig && !readSetting(SCOPE_KEY,null)) seasonScope = seasonConfig.defaultSeasonId;
             records = mergedRecords;
             tombstones = mergedTombstones;
             saveTombstones();
-            saveRecords();
+            if (!saveRecords()) throw new Error('本地保存失败，已停止同步');
             render();
           }
           // v4.22.0：邮件归档取并集（只增不改的事实），再按体积预算裁剪未被引用的条目。
@@ -1079,8 +1087,9 @@
           const mailStateNeedsPush = !sameIdSet(mailState.appliedIds, remoteMail && remoteMail.appliedIds) || !sameIdSet(mailState.dismissedIds, remoteMail && remoteMail.dismissedIds);
           const localRulesNewer = !remote || String(offerRules.updatedAt || '') > String(remote.offerRules?.updatedAt || '');
           const remoteChanged = migrateLegacy || !remote || JSON.stringify(remote.seasonConfig) !== JSON.stringify(seasonConfig) || !sameRecordSet(mergedRecords, remote.records) || !sameTombstoneSet(mergedTombstones, remote.tombstones) || resumeNeedsPush || mailStateNeedsPush || archiveChanged || localRulesNewer;
-          if (migrateLegacy && !seasonConfig.migrationVersion && records.some(r => !r.seasonId)) return;
+          if ((!remote?.seasonConfig || migrateLegacy) && !seasonConfig.migrationVersion && records.some(r => !r.seasonId)) { renderSyncStatus('error','请先在工具中确认历史招聘季，再创建新版云端副本'); return; }
           if (remoteChanged) await pushSyncState();
+          if (localChanged) { renderMailView(); updateMailBadge(); }
           if (fingerprint) localStorage.setItem(legacyKey, JSON.stringify(fingerprint));
           syncConfig.lastSyncAt = new Date().toISOString();
           saveSyncConfig();
@@ -1714,6 +1723,10 @@
         return cachedSnapshotCount;
       }
 
+      function verifyRestoredRecords() {
+        if (localStorage.getItem(STORAGE_KEY) !== JSON.stringify(records)) throw new Error('本地记录校验失败');
+        showToast(`已恢复 ${records.length} 条记录，云同步已暂停，请核对后手动同步`);
+      }
       function assertReadableVersion(data) {
         if (Number(data?.schemaVersion) > SCHEMA_VERSION) throw new Error('数据来自更新版本，请升级后重试');
       }
@@ -1721,6 +1734,7 @@
       async function verifiedSnapshot(key) {
         await persistenceQueue;
         const snapshot = createEnvelope(records);
+        if (key === 'beforeMigration' && await dbGet('state', key)) key = 'beforeReclassification';
         await dbPut('state', snapshot, key);
         const copy = await dbGet('state', key);
         if (JSON.stringify(copy) !== JSON.stringify(snapshot)) throw new Error('无法验证安全快照，请先导出完整备份');
@@ -1783,6 +1797,7 @@
       async function initializeDataSafety() {
         try {
           const latest = await dbGet('state', 'latest');
+          if (Number(latest?.schemaVersion) > SCHEMA_VERSION) { staleTab = true; throw new Error('请升级后再恢复数据'); }
           let recordsRecovered = false;
           if (primaryLoadState !== 'valid' && Array.isArray(latest?.records)) {
             records = latest.records.map(normalizeRecord);
@@ -1823,6 +1838,17 @@
           }
           // 邮件归档没有独立 localStorage 副本，首屏也需要从安全层读回。
           mailArchive = unionMailArchive(mailArchive, latest?.mailArchive);
+          if (Array.isArray(latest?.records) && latest.schemaVersion === 2) {
+            const prior = new Map(latest.records.map(r=>[r.id,r]));
+            let repaired = false;
+            for (const r of records) {
+              const previous = prior.get(r.id);
+              if (previous?.seasonId && !r.seasonId && !r.seasonUpdatedAt && seasonConfig.migrationVersion) {
+                Object.assign(r,pickSeasonFields(previous)); repaired = true;
+              }
+            }
+            if (repaired) { localStorage.setItem(STORAGE_KEY,JSON.stringify(records)); recordsRecovered = true; }
+          }
           if (recordsRecovered) render();
           if (recordsRecovered || resumeRecovered) {
             const restored = [recordsRecovered ? `${records.length} 条记录` : '', resumeRecovered ? '简历内容' : ''].filter(Boolean).join('和');
@@ -1881,7 +1907,7 @@
         }
         try {
           backupFileHandle = await window.showSaveFilePicker({
-            suggestedName: '秋招投递自动备份.json',
+            suggestedName: '校招投递自动备份.json',
             types: [{ description: 'JSON 备份文件', accept: { 'application/json': ['.json'] } }]
           });
           await dbPut('handles', backupFileHandle, 'backupFile');
@@ -1927,12 +1953,16 @@
           const incoming = Array.isArray(parsed) ? parsed : parsed.records;
           if (!Array.isArray(incoming) || incoming.some(item => !item || typeof item !== 'object')) throw new Error('文件中没有有效记录');
           if (!await confirmInApp(`备份中有 ${incoming.length} 条记录。\n\n继续后将替换当前 ${records.length} 条记录，系统会先下载一份“导入前备份”。是否继续？`, { title: '导入备份', danger: true, confirmText: '继续导入' })) return;
-          downloadPayload(createEnvelope(records), `秋招投递-导入前备份-${localDateInput(new Date())}.json`);
+          downloadPayload(createEnvelope(records), `校招投递-导入前备份-${localDateInput(new Date())}.json`);
           const importedIds = new Set(incoming.map(item => String(item.id || '')));
           markDeleted(records.filter(item => !importedIds.has(item.id)).map(item => item.id));
           records = incoming.map(normalizeRecord);
+          unmarkDeleted([...importedIds]);
           seasonConfig = normalizeSeasonConfig(parsed.seasonConfig, records);
           seasonScope = 'all'; restorePaused = true;
+          localStorage.setItem(SCOPE_KEY,JSON.stringify('all'));
+          localStorage.setItem(SEASON_KEY+'.paused','true');
+          setSampleMode(false);
           if (parsed && parsed.offerRules) { offerRules = normalizeOfferRules(parsed.offerRules); saveOfferRules(); }
           // 备份携带简历时一并导入（整体替换，随云同步上传并下发插件）
           if (parsed && parsed.resume && typeof parsed.resume === 'object' && !Array.isArray(parsed.resume)) {
@@ -1947,11 +1977,13 @@
           if (parsed && parsed.mailArchive && typeof parsed.mailArchive === 'object') {
             mailArchive = pruneMailArchive(sanitizeMailArchive(parsed.mailArchive), referencedMailIds(records));
           }
-          saveRecords(`已导入并保护 ${records.length} 条记录`);
+          if (parsed.mailState) restoreMailState(parsed.mailState);
+          if (!saveRecords()) throw new Error('导入未能写入本机');
+          verifyRestoredRecords();
           render();
           updateSafetyStatus();
         } catch (error) {
-          alert(`导入失败：${error.message || '这不是有效的秋招投递备份文件。'}`);
+          alert(`导入失败：${error.message || '这不是有效的校招投递备份文件。'}`);
         }
       }
 
@@ -2038,7 +2070,7 @@
         const comparison = records.slice();
         for (const raw of source) {
           const candidate = normalizeRecord(normalizeImportedShape(raw));
-          const missing = !candidate.company.trim() || !candidate.position.trim() || !candidate.applicationDate.trim();
+          const missing = !candidate.company.trim() || !candidate.position.trim() || (candidate.stage !== '待投递' && !candidate.applicationDate.trim());
           const hit = findDuplicateRecord(comparison, candidate);
           const currentHit = findDuplicateRecord(records, candidate);
           const exact = hit && hit.mode === 'duplicate';
@@ -2080,7 +2112,7 @@
           const record = item.candidate;
           const match = item.match;
           const kindText = item.kind === 'duplicate' ? '完全重复' : item.kind === 'review' ? '疑似已有记录' : item.kind === 'incomplete' ? '字段不完整' : '可新增';
-          const detail = [record.city || '未填写城市', record.applicationDate || '未填写日期', record.stage || '待投递'].join(' · ');
+          const detail = [AJA.getSeasonLabel(record.seasonId),record.city || '未填写城市', record.applicationDate || '未填写日期', record.stage || '待投递'].join(' · ');
           const matchText = match ? `当前已有：${match.company || '未填写'} · ${match.position || '未填写'}${match.orgUnit ? ` · ${match.orgUnit}` : ''}` : '';
           return `<div class="record-import-row is-${item.kind}" data-import-index="${index}">
             <div class="record-import-main"><div class="record-import-title"><span>${escapeHtml(record.company || '未填写公司')} · ${escapeHtml(record.position || '未填写岗位')}</span><small>${kindText}</small></div><div class="record-import-meta">${escapeHtml(detail)}${record.orgUnit ? ` · ${escapeHtml(record.orgUnit)}` : ''}${matchText ? `<br>${escapeHtml(matchText)}` : ''}</div></div>
@@ -2131,7 +2163,7 @@
         const selected = state.items.filter(item => item.decision !== 'skip');
         if (!selected.length) { closeRecordImportDialog(); return showToast('没有选择要导入的记录'); }
         if (!await confirmInApp(`将追加 ${selected.length} 条记录，完全跳过当前数据，不会导入对方的简历或邮件归档。是否继续？`, { title: '确认追加导入', confirmText: '追加导入' })) return;
-        downloadPayload(createEnvelope(records), `秋招投递-导入前备份-${localDateInput(new Date())}.json`);
+        downloadPayload(createEnvelope(records), `校招投递-导入前备份-${localDateInput(new Date())}.json`);
         let added = 0, merged = 0, skipped = 0;
         for (const item of state.items) {
           if (item.decision === 'skip') { skipped += 1; continue; }
@@ -2167,12 +2199,16 @@
             return;
           }
           if (!await confirmInApp(`将恢复 ${formatClock(previous.savedAt)} 的快照，共 ${previous.records.length} 条记录，并恢复其中的简历和评分规则。\n系统会先下载当前数据备份。是否继续？`, { title: '恢复快照', danger: true, confirmText: '恢复' })) return;
-          downloadPayload(createEnvelope(records), `秋招投递-恢复前备份-${localDateInput(new Date())}.json`);
+          downloadPayload(createEnvelope(records), `校招投递-恢复前备份-${localDateInput(new Date())}.json`);
+          assertReadableVersion(previous);
           const snapshotIds = new Set(previous.records.map(item => String(item.id || '')));
           markDeleted(records.filter(item => !snapshotIds.has(item.id)).map(item => item.id));
           records = previous.records.map(normalizeRecord);
           seasonConfig = normalizeSeasonConfig(previous.seasonConfig, records);
           seasonScope = 'all'; restorePaused = true;
+          localStorage.setItem(SCOPE_KEY,JSON.stringify('all'));
+          localStorage.setItem(SEASON_KEY+'.paused','true');
+          setSampleMode(false);
           unmarkDeleted([...snapshotIds]);
           if (previous.resume && typeof previous.resume === 'object' && !Array.isArray(previous.resume)) {
             resume = previous.resume;
@@ -2186,7 +2222,9 @@
             saveOfferRules();
           }
           if (previous.mailArchive && typeof previous.mailArchive === 'object') mailArchive = sanitizeMailArchive(previous.mailArchive);
-          saveRecords(`已恢复 ${previous.records.length} 条记录`);
+          if (previous.mailState) restoreMailState(previous.mailState);
+          if (!saveRecords()) throw new Error('恢复未能写入本机');
+          verifyRestoredRecords();
           render();
           renderResumeEditor();
           pushResumeToPlugin();
@@ -2323,7 +2361,7 @@
           if (note) {
             note.innerHTML = sampleDataMode
               ? `<strong>当前是示例数据</strong>下面台账里的 ${records.length} 条（星海科技 / 山岚智能 / 青禾互娱 …）是首次打开自动放入的样例，只用于认识界面，不是你的投递记录。`
-              : '<strong>开始记录你的秋招</strong>台账还是空的，新增第一条投递后，这里会自动算出转化漏斗、投递节奏与卡点提醒。';
+              : '<strong>开始记录你的校招</strong>台账还是空的，新增第一条投递后，这里会自动算出转化漏斗、投递节奏与卡点提醒。';
           }
           if (actions) {
             actions.innerHTML = sampleDataMode
@@ -2387,7 +2425,7 @@
           },
           { label: '在流程中', value: inFlow.length, sub: flowDays.length ? `平均已 ${avgFlowDays} 天` : '暂无进行中', tip: 'flow' },
           { label: '停滞 >14 天', value: stalledCount, sub: stalledCount ? '建议主动跟进' : '节奏正常', tip: 'stalled' },
-          { label: '已拿 Offer', value: offerCount, sub: offerCount && records.length ? `占投递的 ${Math.round(offerCount / records.length * 100)}%` : '还没有 Offer', tip: 'offers' },
+          { label: '已拿 Offer', value: offerCount, sub: offerCount && records.length ? `占投递的 ${Math.round(offerCount / records.filter(r=>r.stage !== '待投递').length * 100)}%` : '还没有 Offer', tip: 'offers' },
           // 卡点清单现在排在指标条上方（② 行动紧跟 ① 概览），文案不能再写「见下方」
           { label: '需要关注', value: alerts.length, sub: alerts.length ? '见上方清单' : '暂无卡点', tip: 'alerts' }
         ].map(metric => `<div class="insight-metric" tabindex="0" data-tip-kind="metric" data-tip-key="${escapeHtml(metric.tip)}" aria-label="${escapeHtml(metric.label)} ${metric.value}，查看口径说明">
@@ -2794,5 +2832,3 @@
         if (!record) return;
         openRecordDrawer(record.id);
       }
-
-/*__MODULE:core__*/

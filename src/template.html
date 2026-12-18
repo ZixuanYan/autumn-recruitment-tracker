@@ -10,14 +10,14 @@
        只给浅色的话，系统切深色后地址栏仍是一条刺眼的白。取值与 --bg 的两套值一致。 -->
   <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="本地保存、随时跟进的秋招投递管理器">
+  <meta name="description" content="本地保存、随时跟进的校招投递管理器">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="秋招管理">
+  <meta name="apple-mobile-web-app-title" content="校招管理">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/app-icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-  <title>秋招投递管理</title>
+  <title>校招投递管理</title>
   <style>
 /*__STYLES__*/
   </style>
@@ -47,7 +47,7 @@
     <aside class="app-sidebar" aria-label="主导航">
       <div class="sidebar-brand">
         <div class="brand-mark" aria-hidden="true">↗</div>
-        <div><div class="sidebar-title">秋招投递管理</div><div class="sidebar-subtitle">从银十到金九 有迹可循</div></div>
+        <div><div class="sidebar-title">校招投递管理</div><div class="sidebar-subtitle">秋招与春招 · 独立跟进</div></div>
       </div>
       <div class="season-bar"></div><nav class="sidebar-nav">
         <a class="nav-item is-active" data-route="overview" href="#/overview"><span class="nav-icon"><svg><use href="#i-grid"/></svg></span><span>总览</span></a>
@@ -197,11 +197,11 @@
     </aside>
     </div>
 </div>
-<div class="view" data-view="records" hidden><div><button class="text-button" id="moveRecords">批量修改招聘季</button></div>
+<div class="view" data-view="records" hidden>
     <section class="panel" id="records">
       <div class="panel-head">
         <div><h2 class="panel-title">投递记录</h2><div class="panel-caption" id="resultCaption">共 0 条记录</div></div>
-        <div class="view-switch" role="tablist" aria-label="台账显示方式">
+        <button class="btn btn-small" id="moveRecords">批量修改招聘季</button><div class="view-switch" role="tablist" aria-label="台账显示方式">
           <button class="view-switch-btn is-active" id="viewTableBtn" type="button" role="tab" aria-selected="true" title="表格视图">表格</button>
           <button class="view-switch-btn" id="viewBoardBtn" type="button" role="tab" aria-selected="false" title="看板视图：按阶段分列，可拖拽推进">看板</button>
         </div>
@@ -394,7 +394,7 @@
     </div>
   </dialog>
 
-  <dialog id="seasonDialog"></dialog>
+  <dialog id="seasonDialog" aria-label="招聘季管理"></dialog>
   <dialog id="recordDialog">
     <form id="recordForm">
       <div class="modal-head"><h2 id="dialogTitle">新增投递</h2><button class="close-btn" id="closeDialog" type="button" aria-label="关闭">×</button></div>

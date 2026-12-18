@@ -120,7 +120,7 @@
         const matches = matchRecordsByCompany(s.company, s.position, records);
         // 同公司多岗位：按最近更新倒序，让 select 默认预选「最近活跃」的那条（下拉首项即选中项）
         const orderedMatches = matches.slice().sort((a,b) => Number(mailFitsSeason(s,b))-Number(mailFitsSeason(s,a)) || (b.updatedAt||0)-(a.updatedAt||0));
-        const safeSeason = matches.length > 0 && new Set(matches.map(r=>r.seasonId)).size === 1 && matches.every(r=>mailFitsSeason(s,r) && r.stage !== '已结束') && !(s.seasonEvidence && !s.seasonType);
+        const safeSeason = !!mailSeasonId(s) && matches.length > 0 && new Set(matches.map(r=>r.seasonId)).size === 1 && matches.every(r=>mailFitsSeason(s,r) && r.stage !== '已结束') && !(s.seasonEvidence && !s.seasonType);
         const p = s.proposed && typeof s.proposed === 'object' ? s.proposed : {};
         const mile = p.milestone && typeof p.milestone === 'object' ? p.milestone : {};
 
@@ -305,7 +305,7 @@
           // 丢弃统计（v4.6.1）：老 Gist 文件没有 lastDropped、或本次一封没丢时 normalizeDropStats 返回 null，
           // 这一段就不出现，状态栏与 v4.6.0 完全一致。
           const drops = normalizeDropStats(mailMeta.lastDropped);
-          bar.innerHTML = `<strong>已读取邮件建议</strong>上次运行 ${escapeHtml(formatClock(mailMeta.lastRunAt) || '—')} · 本次新增 ${Number(mailMeta.newCount) || 0} 封 · 云端候选 ${Number(mailMeta.pendingCount) || 0} 条 · 待你复核 ${mailSuggestions.length} 条${drops ? ` · 丢弃 ${drops.total} 封` : ''}${mailDroppedHtml(drops)}`;
+          bar.innerHTML = `<strong>已读取邮件建议</strong>上次运行 ${escapeHtml(formatClock(mailMeta.lastRunAt) || '—')} · 本次新增 ${Number(mailMeta.newCount) || 0} 封 · 云端候选 ${Number(mailMeta.pendingCount) || 0} 条 · 当前待复核 ${visibleMailSuggestions().length} 条${drops ? ` · 丢弃 ${drops.total} 封` : ''}${mailDroppedHtml(drops)}`;
         } else {
           bar.className = 'mail-statusbar';
           bar.innerHTML = '<strong>暂无邮件建议</strong>定时任务可能还没运行，或你的 Gist 里还没有 mail-suggestions.json。确认 autumn-mail-sync 的 mail-sync 已跑通后，点「重新读取」。';
@@ -318,6 +318,10 @@
         list.innerHTML = visibleMailSuggestions().map(mailCardHtml).join('') || '<p>当前招聘季没有待复核邮件。</p>';
       }
 
+      function restoreMailState(state) {
+        for (const key of ['appliedIds','dismissedIds']) mailState[key] = Array.isArray(state[key]) ? state[key].map(String) : [];
+        saveMailState(); refilterMail();
+      }
       function markMailApplied(id) {
         const sid = String(id);
         if (!mailState.appliedIds.includes(sid)) mailState.appliedIds.push(sid);
@@ -502,7 +506,7 @@
           linkMailToRecord(record, s);
           record.updatedAt = Date.now();
         }
-        saveRecords(targets.length > 1 ? `已关联邮件到 ${targets.length} 条投递记录` : `已关联邮件到：${targets[0].company}`);
+        if (saveRecords(targets.length > 1 ? `已关联邮件到 ${targets.length} 条投递记录` : `已关联邮件到：${targets[0].company}`) === false) return;
         mailArchive = archiveSuggestionMail(mailArchive, s);
         markMailApplied(id);
         mailManualTargets.delete(id);
@@ -1023,7 +1027,7 @@
           if (kicker) kicker.textContent = meta.kicker;
           if (title) title.textContent = meta.title;
           if (subtitle) subtitle.textContent = meta.subtitle;
-          document.title = `${meta.title} · 秋招投递管理`;
+          document.title = `${meta.title} · 校招投递管理`;
         }
         if (location.hash !== `#/${route}`) {
           history.replaceState(null, '', `#/${route}`);
@@ -1311,7 +1315,7 @@
         els.dialog.showModal();
         requestAnimationFrame(() => $('#company').focus());
       }
-      // 桥接消息源白名单：只有本插件（秋招求职与简历助手）一个。
+      // 桥接消息源白名单：只有本插件（校招求职与简历助手）一个。
       // 只接受当前插件在用的这一个 source。曾经这里还并列着第三方旧插件的标识
       // （AUTUMN_JOB_CAPTURE，注意刻意不加引号写——加了就会命中 web-check 里
       // 「已删协议不得复活」那条反向断言，守卫会被自己的解释性注释绊倒），
@@ -1326,7 +1330,7 @@
           return;
         }
         if (event.data.type === 'CAPTURE_SUBMIT') {
-          // 秋招求职与简历助手插件推送的已收录岗位：走人工确认弹窗，保存后自动快照与云同步
+          // 校招求职与简历助手插件推送的已收录岗位：走人工确认弹窗，保存后自动快照与云同步
           const submitted = event.data.record || {};
           const seed = normalizeRecord({
             seasonId: submitted.seasonId,
@@ -1420,6 +1424,7 @@
           records = records.map(record => record.id === editingId ? normalized : record);
           if (saveRecords('已更新并自动保存') === false) { records = records.map(r => r.id === editingId ? existing : r); return; }
         } else {
+          if (typeof sampleDataMode !== 'undefined' && sampleDataMode) setSampleMode(false);
           records.unshift(normalized);
           if (saveRecords(`已新增并自动保存${sameCompanyHint}`) === false) { records.shift(); return; }
           // 由「邮件提醒 → 新建记录」交接而来：保存成功后才把该建议标记为已应用（取消则不标记），
@@ -1434,8 +1439,9 @@
             updateMailBadge();
           }
         }
+        const moved = !editingId || existing.seasonId !== normalized.seasonId;
         closeDialog();
-        render();
+        if (moved && normalized.seasonId && !scopedRecords().includes(normalized)) setScope(normalized.seasonId); else render();
         flashRow(normalized.id);
       }
 
@@ -1557,6 +1563,7 @@
       }
 
       function openShareReportDialog() {
+        if (!records.length) return showToast('暂无可导出的投递记录');
         const season = $('#shareSeason');
         season.innerHTML = seasonOptions(seasonScope,true);
         season.onchange = refreshShareCities;
@@ -1565,7 +1572,7 @@
       }
       function refreshShareCities() {
         const records = exportScope('shareSeason');
-        if (!records.length) { showToast('暂无可导出的投递记录'); return; }
+        $('#confirmShareReportBtn').disabled = records.length === 0;
         const select = $('#shareReportCity');
         if (!select) return;
         const options = [{ key: '__all__', label: '全部城市', count: records.length }, ...(typeof getShareReportCityOptions === 'function' ? getShareReportCityOptions(records) : [])];
@@ -1599,7 +1606,7 @@
           const stamp = `${localDateInput(now)}-${now.toTimeString().slice(0, 5).replace(':', '')}`;
           const safeScope = scopeLabel.replace(/[\\/:*?"<>|]/g, '-');
           const filteredCount = typeof filterShareReportRecords === 'function' ? filterShareReportRecords(records, cityFilter).length : records.length;
-          downloadText(html, `秋招投递进展报告-${safeScope}-${stamp}.html`, 'text/html;charset=utf-8');
+          downloadText(html, `校招投递进展报告-${safeScope}-${stamp}.html`, 'text/html;charset=utf-8');
           showToast(`已导出${scopeLabel}的分享报告，共 ${filteredCount} 条记录`);
         });
       }
@@ -1785,7 +1792,7 @@
         window.addEventListener('appinstalled', () => {
           deferredInstallPrompt = null;
           installButton.hidden = true;
-          showToast('秋招投递管理器已安装到桌面');
+          showToast('校招投递管理器已安装到桌面');
         });
         if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
           window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}), { once: true });

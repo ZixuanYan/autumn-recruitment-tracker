@@ -1,5 +1,5 @@
 /**
- * 秋招求职助手 - Side Panel 逻辑（v5.0.0）
+ * 校招求职助手 - Side Panel 逻辑（v5.0.0）
  *
  * 架构约束（决定了本文件的形状）：
  * Side Panel 是扩展页面（chrome-extension:// 源），**拿不到宿主页面的 DOM**。而插件的两个核心
@@ -427,7 +427,7 @@
 
   function saveCapture() {
     const record = AJA.CaptureForm.collect(formEls, capturedPageUrl || currentTabUrl);
-    record.seasonId =  document.getElementById('p-season').value || '';
+    record.seasonId = document.getElementById('p-season').value || '';
     rememberCorrections(record);
     AJA.CaptureForm.save(record, {
       send,
@@ -442,7 +442,7 @@
 
   // ================= 暂存箱 =================
   function renderPending(list) {
-    const filter =  document.getElementById('p-season-filter').value;
+    const filter = document.getElementById('p-season-filter').value;
     const items = (Array.isArray(list) ? list : []).filter(r=>!filter || filter === 'all' || (r.seasonId||'none')===filter);
     els.pendCount.textContent = String(items.length);
     els.pendCount.hidden = items.length === 0;
@@ -686,7 +686,10 @@
         const options = ids.map(id=>`<option value="${id}">${AJA.getSeasonLabel(id)}</option>`).join('');
          document.getElementById('p-season').innerHTML = '<option value="">由管理器确认</option>'+options;
          document.getElementById('p-season').value = ids.includes(data?.chosenSeason) ? data.chosenSeason : (cfg?.defaultId || '');
-         document.getElementById('p-season-filter').innerHTML = '<option value="all">全部招聘季</option><option value="none">待确认</option>'+options;
+        const filter = document.getElementById('p-season-filter');
+        const lastFilter = filter.value;
+        filter.innerHTML = '<option value="all">全部招聘季</option><option value="none">待确认</option>'+options;
+        if (lastFilter && ['all','none',...ids].includes(lastFilter)) filter.value = lastFilter;
       });
     }
     loadSeasons();
@@ -764,7 +767,7 @@
     refreshPending();
     refreshLearn();
     loadResume();
-    console.log(`[秋招求职与简历助手] Side Panel v${AJA.VERSION} 已就绪`);
+    console.log(`[校招求职与简历助手] Side Panel v${AJA.VERSION} 已就绪`);
   }
 
   if (typeof document !== 'undefined' && document.getElementById) {
