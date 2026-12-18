@@ -844,7 +844,7 @@ const sandbox2 = {
   // loadRecords / submitForm 的外部依赖
   STORAGE_KEY: 'test.records.v1',
   primaryLoadState: 'unknown',
-  editingId: null,
+  editingId: null, recordDraft: null,
   // v4.26.0：renderTable 把本次可见的企业组键写进这个顶层 let（声明在 00-bootstrap，
   // 不在被抽取的 v44 区段里，所以只能按 records / editingId 那样注入）。一键折叠按钮读它。
   visibleGroupKeys: [],

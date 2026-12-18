@@ -402,7 +402,7 @@
       const RESUME_KV_SECTIONS = ['优先信息', '基本信息', '竞赛与技能'];
       const RESUME_EXP_SECTIONS = ['教育经历', '实习经历', '项目经历'];
       const SCHEMA_VERSION = 1;
-      const APP_VERSION = '4.37.1';
+      const APP_VERSION = '4.38.0';
       const SAFETY_DB_NAME = 'autumnRecruitmentTracker.safety.v1';
       const SYNC_KEY = 'autumnRecruitmentTracker.sync.v1';
       const TOMBSTONE_KEY = 'autumnRecruitmentTracker.tombstones.v1';
@@ -810,6 +810,7 @@
             throw new Error('同步口令不正确，无法解密云端数据');
           }
         }
+        assertReadableVersion(parsed);
         return {
           records: Array.isArray(parsed?.records) ? parsed.records : [],
           tombstones: Array.isArray(parsed?.tombstones) ? parsed.tombstones : [],
@@ -1654,6 +1655,20 @@
         return cachedSnapshotCount;
       }
 
+      function assertReadableVersion(data) {
+        if (Number(data?.schemaVersion) > SCHEMA_VERSION) throw new Error('数据来自更新版本，请升级后重试');
+      }
+
+      async function verifiedSnapshot(key) {
+        await persistenceQueue;
+        const snapshot = createEnvelope(records);
+        await dbPut('state', snapshot, key);
+        const copy = await dbGet('state', key);
+        if (JSON.stringify(copy) !== JSON.stringify(snapshot)) throw new Error('无法验证安全快照，请先导出完整备份');
+        await saveBrowserSnapshot(snapshot);
+        return snapshot;
+      }
+
       async function saveBrowserSnapshot(envelope) {
         const previous = await dbGet('state', 'latest');
         await dbPut('state', envelope, 'latest');
@@ -1847,6 +1862,7 @@
         if (!file) return;
         try {
           const parsed = JSON.parse(await file.text());
+          assertReadableVersion(parsed);
           const incoming = Array.isArray(parsed) ? parsed : parsed.records;
           if (!Array.isArray(incoming) || incoming.some(item => !item || typeof item !== 'object')) throw new Error('文件中没有有效记录');
           if (!await confirmInApp(`备份中有 ${incoming.length} 条记录。\n\n继续后将替换当前 ${records.length} 条记录，系统会先下载一份“导入前备份”。是否继续？`, { title: '导入备份', danger: true, confirmText: '继续导入' })) return;
@@ -2019,6 +2035,7 @@
         if (!file) return;
         try {
           const parsed = JSON.parse(await file.text());
+          assertReadableVersion(parsed);
           pendingRecordImport = { items: classifyImportedRecords(importRecordSource(parsed)), fileName: file.name };
           renderRecordImportPreview();
           $('#recordImportDialog').showModal();

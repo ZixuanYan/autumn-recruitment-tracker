@@ -1258,8 +1258,10 @@
         showToast(`已添加${isKv ? '键值' : '列表'}型区块「${name}」，点「保存简历」后写入 JSON`);
       }
 
+      let recordDraft = null;
       function openDialog(record = null, seed = null) {
         const source = record || seed;
+        recordDraft = source;
         editingId = record?.id || null;
         els.dialogTitle.textContent = record ? '编辑投递' : seed ? '确认识别结果' : '新增投递';
         els.form.reset();
@@ -1367,8 +1369,12 @@
         event.preventDefault();
         const timeline = collectTimeline();
         if (!timeline.length) { showToast('请至少填写一个阶段（如“已投递”）'); return; }
-        const data = Object.fromEntries(new FormData(els.form).entries());
-        const normalized = normalizeRecord({ ...data, id: editingId || cryptoId(), updatedAt: Date.now(), timeline, events: collectEvents() });
+        const data = {};
+        const existing = editingId ? records.find(r => r.id === editingId) : recordDraft;
+        if (editingId && !existing) return showToast('记录已被删除，请重新打开');
+        const editable = new Set(['company','position','orgUnit','city','companyType','applicationDate','applicationUrl','recentSchedule','nextAction','referral','intent','salary']);
+        for (const [key, value] of new FormData(els.form).entries()) if (editable.has(key)) data[key] = value;
+        const normalized = normalizeRecord({ ...existing, ...data, id: editingId || cryptoId(), updatedAt: Date.now(), timeline, events: collectEvents() });
         let sameCompanyHint = '';
         if (!editingId) {
           // 手填新增：统一走 resolveDuplicate —— duplicate / variant 都给逃生口，same-company 只做非阻断提示
