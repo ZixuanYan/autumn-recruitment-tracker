@@ -229,7 +229,7 @@ const baseSug = {
   proposed: { milestone: { stage: '二面', at: '2026-09-12', note: '邮件·面试邀请' }, scheduleAt: '2026-09-12T14:30', recentSchedule: '二面 · 线上', nextAction: '准备项目' }
 };
 check('1 命中 → single + data-target-id + 应用所选 + 高置信默认勾选', () => {
-  sandbox.records = [{ id: 'r1', company: '腾讯', position: '后端', stage: '一面' }];
+  sandbox.records = [{ id: 'r1', seasonId:'2027-autumn', company: '腾讯', position: '后端', stage: '一面' }];
   const h = sandbox.mailCardHtml(baseSug);
   assert.ok(h.includes('mail-match single'));
   assert.ok(h.includes('data-target-id="r1"'));
@@ -242,8 +242,8 @@ check('多命中 → 复选框列表可多选；同公司默认全勾，跨公�
   const BOX = /class="mail-target-check"/g;
   // ── 同公司多岗位：一封测评 / AI面通知覆盖该公司所有投递，默认全勾才不用点 7 次 ──
   sandbox.records = [
-    { id: 'a', company: '招商银行', position: '测试开发岗', orgUnit: '招银网络科技', stage: '测评' },
-    { id: 'b', company: '招商银行', position: '数字金融岗（成都分行）', orgUnit: '成都分行', stage: '已投递' }
+    { id: 'a', seasonId:'2027-autumn', company: '招商银行', position: '测试开发岗', orgUnit: '招银网络科技', stage: '测评' },
+    { id: 'b', seasonId:'2027-autumn', company: '招商银行', position: '数字金融岗（成都分行）', orgUnit: '成都分行', stage: '已投递' }
   ];
   const sug = { ...baseSug, company: '招商银行' };
   const same = sandbox.mailCardHtml(sug);
@@ -293,7 +293,7 @@ check('applyMailSuggestion 多目标：勾选 N 条就写入 N 条，且 saveRec
   sandbox.playOfferStamp = () => { stamped += 1; };
 
   sandbox.records = [
-    { id: 'a', company: '招商银行', position: '测试开发岗', stage: '测评', timeline: [{ stage: '测评', at: '2026-09-01', note: '' }] },
+    { id: 'a', seasonId:'2027-autumn', company: '招商银行', position: '测试开发岗', stage: '测评', timeline: [{ stage: '测评', at: '2026-09-01', note: '' }] },
     { id: 'b', company: '招商银行', position: '数字金融岗', stage: '已投递', timeline: [{ stage: '已投递', at: '2026-09-01', note: '' }] },
     { id: 'c', company: '招商银行', position: '信息技术岗', stage: '已投递', timeline: [{ stage: '已投递', at: '2026-09-01', note: '' }] }
   ];
@@ -420,7 +420,7 @@ check('0 命中 → none + 新建记录按钮', () => {
   assert.ok(h.includes('data-mail-action="new"'));
 });
 check('自动命中也保留重新选择与新建记录入口', () => {
-  sandbox.records = [{ id: 'r1', company: '腾讯', position: '后端', stage: '一面' }];
+  sandbox.records = [{ id: 'r1', seasonId:'2027-autumn', company: '腾讯', position: '后端', stage: '一面' }];
   const h = sandbox.mailCardHtml({ ...baseSug, company: '腾讯', position: '后端' });
   assert.ok(h.includes('data-mail-action="apply"'), '自动命中应保留应用入口');
   assert.ok(h.includes('data-mail-action="select-target"'), '自动命中应允许重新选择记录');
@@ -428,7 +428,7 @@ check('自动命中也保留重新选择与新建记录入口', () => {
 });
 check('多条自动命中仍允许新建记录', () => {
   sandbox.records = [
-    { id: 'r1', company: '腾讯', position: '后端', stage: '一面', updatedAt: 2 },
+    { id: 'r1', seasonId:'2027-autumn', company: '腾讯', position: '后端', stage: '一面', updatedAt: 2 },
     { id: 'r2', company: '腾讯', position: '产品', stage: '已投递', updatedAt: 1 }
   ];
   const h = sandbox.mailCardHtml({ ...baseSug, company: '腾讯', position: '' });
@@ -436,7 +436,7 @@ check('多条自动命中仍允许新建记录', () => {
   assert.ok(h.includes('data-mail-action="new"'), '多命中也必须允许新建记录');
 });
 check('低置信 → low-conf 且默认不勾选', () => {
-  sandbox.records = [{ id: 'r1', company: '腾讯', position: '后端', stage: '一面' }];
+  sandbox.records = [{ id: 'r1', seasonId:'2027-autumn', company: '腾讯', position: '后端', stage: '一面' }];
   const h = sandbox.mailCardHtml({ ...baseSug, confidence: 0.4 });
   assert.ok(h.includes('low-conf'));
   assert.ok(h.includes('data-mail-field="milestone" >') || !h.includes('milestone" checked'));

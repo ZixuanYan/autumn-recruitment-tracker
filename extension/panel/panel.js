@@ -427,6 +427,7 @@
 
   function saveCapture() {
     const record = AJA.CaptureForm.collect(formEls, capturedPageUrl || currentTabUrl);
+    record.seasonId =  document.getElementById('p-season').value || '';
     rememberCorrections(record);
     AJA.CaptureForm.save(record, {
       send,
@@ -441,7 +442,8 @@
 
   // ================= 暂存箱 =================
   function renderPending(list) {
-    const items = Array.isArray(list) ? list : [];
+    const filter =  document.getElementById('p-season-filter').value;
+    const items = (Array.isArray(list) ? list : []).filter(r=>!filter || filter === 'all' || (r.seasonId||'none')===filter);
     els.pendCount.textContent = String(items.length);
     els.pendCount.hidden = items.length === 0;
     if (!items.length) {
@@ -453,7 +455,7 @@
       <div class="p-pend-item" data-id="${escapeHtml(item.id)}">
         <div class="p-pend-main" data-fill="${escapeHtml(item.id)}" title="点击回填收录表单，可修改后重新保存">
           <div class="p-pend-title">${escapeHtml(item.company)}${item.orgUnit ? ` · ${escapeHtml(item.orgUnit)}` : ''} · ${escapeHtml(item.position)}</div>
-          <div class="p-pend-meta">${escapeHtml(item.applicationDate || '')} · ${escapeHtml(item.stage || '已投递')}${item.companyType ? ` · ${escapeHtml(item.companyType)}` : ''}</div>
+          <div class="p-pend-meta">${item.seasonId ? AJA.getSeasonLabel(item.seasonId) : '待确认'} · ${escapeHtml(item.applicationDate || '')} · ${escapeHtml(item.stage || '已投递')}${item.companyType ? ` · ${escapeHtml(item.companyType)}` : ''}</div>
           ${item.variantOf ? `<div class="p-pend-variant" title="这不是重复堆积：同一家公司的岗位名相近（括号里通常是城市/方向/批次），已作为独立一条暂存">与「${escapeHtml(item.variantOf)}」是同公司的相近岗位</div>` : ''}
         </div>
         <button class="p-pend-discard" type="button" data-discard="${escapeHtml(item.id)}" title="丢弃这条暂存">${AJA.svg('close', 13)}</button>
@@ -486,6 +488,7 @@
     // 回填走 common/capture-form.js 的 fillFromPending：企业性质必须一并带回，
     // 否则重复收录同一岗位时会把已选过的性质冲成「未设置」（test/extension-bridge.js 盯着这一环）
     AJA.CaptureForm.fillFromPending(formEls, item);
+     document.getElementById('p-season').value = item.seasonId || '';
     capturedPageUrl = item.applicationUrl || capturedPageUrl;
     if (formEls.form) formEls.form.hidden = false;
     openSection('capture');
@@ -676,6 +679,20 @@
     if (formEls.form) formEls.form.hidden = true;
     AJA.CaptureForm.fillOptions(formEls.stage, formEls.companyType);
 
+    function loadSeasons() {
+      chrome.storage.local.get(['trackerSeasons','chosenSeason'], data => {
+        const cfg = data?.trackerSeasons;
+        const ids = (cfg?.ids || ['2027-autumn','2027-spring']).filter(AJA.isValidSeasonId);
+        const options = ids.map(id=>`<option value="${id}">${AJA.getSeasonLabel(id)}</option>`).join('');
+         document.getElementById('p-season').innerHTML = '<option value="">由管理器确认</option>'+options;
+         document.getElementById('p-season').value = ids.includes(data?.chosenSeason) ? data.chosenSeason : (cfg?.defaultId || '');
+         document.getElementById('p-season-filter').innerHTML = '<option value="all">全部招聘季</option><option value="none">待确认</option>'+options;
+      });
+    }
+    loadSeasons();
+     document.getElementById('p-season').onchange = e=>chrome.storage.local.set({chosenSeason:e.target.value});
+     document.getElementById('p-season-filter').onchange = ()=>renderPending(pendingCache);
+    chrome.storage.onChanged.addListener(changes=>{if(changes.trackerSeasons) loadSeasons();});
     // 段落折叠
     bindSection(els.capHead, els.capBody);
     bindSection(els.pendHead, els.pendBody);

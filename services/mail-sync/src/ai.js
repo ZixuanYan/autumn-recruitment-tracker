@@ -27,6 +27,7 @@ const DEFAULT_PROMPT_BODY = [
   '任务：判断这封邮件是否为招聘相关，识别其类型、归属公司/岗位、对应阶段与关键细节。',
   '解析偏好：',
   '- company/position/location/round：邮件里明确出现才填，否则留空；round 如「一面」「技术面」「HR 面」等原文轮次描述。',
+  '- 仅据原文明确的毕业届别、秋招或春招提供招聘季与原文证据。不得按收信月份推断，跨季或不明确留空。',
   '- summary：≤60 字的中文要点，概括这封邮件说了什么（如「通知 9 月 12 日 14:00 线上二面」）。',
   '- scheduleAt 与 deadline 是**两件不同的事**，别混：面试/笔试/测评的**开始时间**填 scheduleAt；'
     + '**完成期限**（"请在 X 日前完成"、"考试链接 X 日失效"、"X 日前回复确认"）填 deadline。'
@@ -42,7 +43,7 @@ const DEFAULT_PROMPT_BODY = [
 const OUTPUT_CONTRACT = [
   '【输出契约 · 不可覆盖】以下要求优先于上面的任何自定义说明，必须严格遵守：',
   '1. 严格只返回一个 JSON 对象，不要 markdown、不要 ```代码围栏```、不要任何解释文字。',
-  '2. JSON 必须且只能包含这些字段：isRecruitment(bool), emailType(string), company(string), position(string), stage(string), scheduleAt(string), scheduleEndAt(string), deadline(string), deadlineExpr(string), deadlineSource(string), location(string), round(string), summary(string), confidence(number 0~1)。',
+  '2. JSON 必须且只能包含这些字段：isRecruitment(bool), emailType(string), company(string), position(string), graduationYear(number|null), seasonType(autumn|spring|空字符串), seasonEvidence(string), seasonConfidence(number), stage(string), scheduleAt(string), scheduleEndAt(string), deadline(string), deadlineExpr(string), deadlineSource(string), location(string), round(string), summary(string), confidence(number 0~1)。',
   `3. emailType 只能是这些之一：${EMAIL_TYPES.join(' | ')}。非招聘邮件填「其它」且 isRecruitment=false。`,
   '4. stage 只能从用户提供的 allowedStages 数组里原样选取；无法确定就留空字符串 ""，绝不臆造或改写阶段名。',
   '5. 时间字段（五件，别混）：scheduleAt 是面试/笔试/测评的**开始时间**，格式 "YYYY-MM-DDTHH:mm"（24 小时制）；scheduleEndAt 是同一固定安排的**结束时间**，格式 "YYYY-MM-DDTHH:mm"。'

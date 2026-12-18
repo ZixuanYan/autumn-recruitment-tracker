@@ -27,10 +27,14 @@
         $('#allOffers').checked = false;
         if (!scopedRecords().some(r => r.stage === els.filter.value)) els.filter.value = 'all';
         render();
-        renderMailView();
+        renderMailView(); updateMailBadge();
         if (parseRoute() === 'tools') renderToolCards();
       }
+      function publishSeasonOptions() {
+        window.postMessage({source:'AUTUMN_TRACKER',type:'SEASONS_PUSH',ids:seasonConfig.seasons.map(s=>s.id),defaultId:seasonConfig.defaultSeasonId},'*');
+      }
       function renderSeasonBar() {
+        publishSeasonOptions();
         const year = seasonScope.split('-')[0];
         const years = seasonYears();
         const base = years.includes(year) ? year : newSeasonId().slice(0,4);

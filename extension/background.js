@@ -42,7 +42,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 //   variant   → 同公司 + 岗位宽松相等（括号里的城市/方向/批次不同）→ **不合并**，
 //               那是同一家公司的另一个岗位，入队并标 variantOf 供侧栏提示
 function findDuplicateRecord(records, incoming) {
-  const list = Array.isArray(records) ? records : [];
+  const list = Array.isArray(records) ? records.filter(r => (r.seasonId || '') === (incoming?.seasonId || '')) : [];
   const url = String((incoming && incoming.applicationUrl) || '').trim();
   if (url) {
     const byUrl = list.find(r => String(r.applicationUrl || '').trim() === url);
@@ -235,6 +235,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         const queue = await getPendingQueue();
         const staged = {
           id: (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+          seasonId: AJA.isValidSeasonId(request.record.seasonId) ? request.record.seasonId : '',
           company: String(request.record.company || '').trim() || '待确认公司',
           position: String(request.record.position || '').trim() || '待确认岗位',
           city: String(request.record.city || '').trim(),

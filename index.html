@@ -7565,10 +7565,14 @@
         $('#allOffers').checked = false;
         if (!scopedRecords().some(r => r.stage === els.filter.value)) els.filter.value = 'all';
         render();
-        renderMailView();
+        renderMailView(); updateMailBadge();
         if (parseRoute() === 'tools') renderToolCards();
       }
+      function publishSeasonOptions() {
+        window.postMessage({source:'AUTUMN_TRACKER',type:'SEASONS_PUSH',ids:seasonConfig.seasons.map(s=>s.id),defaultId:seasonConfig.defaultSeasonId},'*');
+      }
       function renderSeasonBar() {
+        publishSeasonOptions();
         const year = seasonScope.split('-')[0];
         const years = seasonYears();
         const base = years.includes(year) ? year : newSeasonId().slice(0,4);
@@ -7767,7 +7771,7 @@
       function updateMailBadge() {
         const badge = $('#mailNavBadge');
         if (!badge) return;
-        const n = mailSuggestions.length;
+        const n = visibleMailSuggestions().length;
         if (n > 0) { badge.textContent = n > 99 ? '99+' : String(n); badge.hidden = false; }
         else { badge.textContent = ''; badge.hidden = true; }
       }
@@ -7847,21 +7851,36 @@
         return s.includes('T') ? s.slice(11, 16) : '';
       }
 
+      function mailSeasonId(s) { return AJA.buildSeasonId(s.graduationYear,s.seasonType); }
+      function mailFitsSeason(s,r) {
+        const info = AJA.parseSeasonId(r.seasonId);
+        return !!info && (!s.graduationYear || info.graduationYear === Number(s.graduationYear)) && (!s.seasonType || info.type === s.seasonType);
+      }
+      function visibleMailSuggestions() {
+        if (typeof seasonScope === 'undefined' || seasonScope === 'all') return mailSuggestions;
+        return mailSuggestions.filter(s => {
+          const id = mailSeasonId(s);
+          if (!id || id === seasonScope || id.startsWith(seasonScope+'-')) return true;
+          const candidates = matchRecordsByCompany(s.company,s.position,records);
+          return !candidates.length || candidates.some(r=>r.seasonId !== id);
+        });
+      }
       function mailCardHtml(s) {
         const conf = Number(s.confidence) || 0;
         const lowConf = conf < 0.6;
         const checked = conf >= 0.6; // 高置信默认勾选，低置信需手动勾选
         const matches = matchRecordsByCompany(s.company, s.position, records);
         // 同公司多岗位：按最近更新倒序，让 select 默认预选「最近活跃」的那条（下拉首项即选中项）
-        const orderedMatches = matches.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        const orderedMatches = matches.slice().sort((a,b) => Number(mailFitsSeason(s,b))-Number(mailFitsSeason(s,a)) || (b.updatedAt||0)-(a.updatedAt||0));
+        const safeSeason = matches.length > 0 && new Set(matches.map(r=>r.seasonId)).size === 1 && matches.every(r=>mailFitsSeason(s,r) && r.stage !== '已结束') && !(s.seasonEvidence && !s.seasonType);
         const p = s.proposed && typeof s.proposed === 'object' ? s.proposed : {};
         const mile = p.milestone && typeof p.milestone === 'object' ? p.milestone : {};
 
         let matchHtml;
-        if (matches.length === 1) {
+        if (matches.length === 1 && safeSeason) {
           const r = matches[0];
-          matchHtml = `<div class="mail-match single" data-target-id="${escapeHtml(r.id)}">匹配到台账：<strong>${escapeHtml(r.company)}</strong> · ${escapeHtml(r.position)}（当前阶段：${escapeHtml(r.stage)}）</div>`;
-        } else if (matches.length > 1) {
+          matchHtml = `<div class="mail-match single" data-target-id="${escapeHtml(r.id)}">匹配到台账：${AJA.getSeasonLabel(r.seasonId)} · <strong>${escapeHtml(r.company)}</strong> · ${escapeHtml(r.position)}（当前阶段：${escapeHtml(r.stage)}）</div>`;
+        } else if (matches.length) {
           // 多选（v4.15.0）：一封邮件常常覆盖同公司的**多个**岗位——比如一次测评 / AI面通知
           // 是发给该公司所有投递的，之后的流程才各自独立、各自有邮件。旧版是单选下拉：
           // 7 个岗位要点 7 次，而第一次应用后这封邮件就被 markMailApplied 标记、卡片消失，
@@ -7871,8 +7890,8 @@
           // 这条策略把匹配可靠性编码进交互：pure.js 的首字闸门万一漏掉一个误匹配，
           // 它会以"跨公司候选"的形态在这里被拦下来，而不是被一键批量写进 N 条时间线。
           const sameGroup = orderedMatches.every(r => companyGroupKey(r) === companyGroupKey(orderedMatches[0]));
-          const boxOn = sameGroup ? ' checked' : '';
-          matchHtml = `<div class="mail-match multi"><div class="mail-match-head"><span>匹配到 ${orderedMatches.length} 条台账（同公司多岗位），<strong>可多选</strong>：</span><button class="text-button" type="button" data-mail-action="toggle-all" data-mail-id="${escapeHtml(s.id)}">全选 / 全不选</button></div><div class="mail-target-list">${orderedMatches.map(r => `<label class="mail-target-item"><input type="checkbox" class="mail-target-check" value="${escapeHtml(r.id)}"${boxOn}><span>${escapeHtml(r.company)} · ${escapeHtml(positionWithUnit(r.position, r.orgUnit, true))} · ${escapeHtml(r.stage)}</span></label>`).join('')}</div>${sameGroup ? '' : '<div class="mail-match-warn">候选跨了不同公司，已默认全不勾——请逐条确认再应用。</div>'}</div>`;
+          const boxOn = safeSeason && sameGroup ? ' checked' : '';
+          matchHtml = `<div class="mail-match multi"><div class="mail-match-head"><span>匹配到 ${orderedMatches.length} 条台账（同公司多岗位），<strong>可多选</strong>：</span><button class="text-button" type="button" data-mail-action="toggle-all" data-mail-id="${escapeHtml(s.id)}">全选 / 全不选</button></div><div class="mail-target-list">${orderedMatches.map(r => `<label class="mail-target-item"><input type="checkbox" class="mail-target-check" value="${escapeHtml(r.id)}"${boxOn}><span>${AJA.getSeasonLabel(r.seasonId)} · ${escapeHtml(r.company)} · ${escapeHtml(positionWithUnit(r.position, r.orgUnit, true))} · ${escapeHtml(r.stage)}</span></label>`).join('')}</div>${safeSeason ? '' : '<div class="mail-match-warn">请逐条确认招聘季和流程状态。如属于新季，可新建记录。</div>'}${sameGroup ? '' : '<div class="mail-match-warn">候选跨了不同公司，已默认全不勾——请逐条确认再应用。</div>'}</div>`;
         } else {
           const manualIds = mailManualTargets.get(String(s.id)) || [];
           matchHtml = manualIds.length
@@ -7974,7 +7993,7 @@
         return `<article class="mail-card${lowConf ? ' low-conf' : ''}" data-mail-id="${escapeHtml(s.id)}">
           <div class="mail-card-top">
             <span class="mail-type" data-type="${escapeHtml(s.emailType || '其它')}">${escapeHtml(s.emailType || '其它')}</span>
-            <span class="mail-company">${escapeHtml(s.company || '（未识别公司）')}</span>
+            <span>${mailSeasonId(s) ? AJA.getSeasonLabel(mailSeasonId(s)) : escapeHtml(s.seasonEvidence || '') + ' 待确认'}</span><span class="mail-company">${escapeHtml(s.company || '（未识别公司）')}</span>
             ${s.position ? `<span class="mail-position">${escapeHtml(s.position)}</span>` : ''}
             ${s.stage ? `<span class="badge" data-stage="${escapeHtml(s.stage)}">${escapeHtml(s.stage)}</span>` : ''}
             <span class="mail-conf${lowConf ? ' low' : ''}" title="${lowConf ? '低置信，请仔细核对后再应用' : 'AI 判定置信度'}">置信度 ${Math.round(conf * 100)}%</span>
@@ -8048,7 +8067,7 @@
           list.innerHTML = '<div class="mail-empty">没有待复核的邮件建议。已应用 / 已忽略的不会再出现在本机。</div>';
           return;
         }
-        list.innerHTML = mailSuggestions.map(mailCardHtml).join('');
+        list.innerHTML = visibleMailSuggestions().map(mailCardHtml).join('') || '<p>当前招聘季没有待复核邮件。</p>';
       }
 
       function markMailApplied(id) {
@@ -8142,9 +8161,9 @@
 
         // 只存一次：循环里逐条 saveRecords 会触发 N 次 localStorage 写入 + N 次
         // scheduleSyncPush（云同步推送判定），既浪费又可能与自己的上一次推送竞争。
-        saveRecords(targets.length > 1
+        if (saveRecords(targets.length > 1
           ? `已按邮件更新 ${targets.length} 条台账：${targets[0].company}`
-          : `已按邮件更新：${targets[0].company}`);
+          : `已按邮件更新：${targets[0].company}`) === false) return;
         // v4.22.0：把邮件正文归档（同一封只存一份，多目标共享）。v4.23.0 起无条件归档正文。
         mailArchive = archiveSuggestionMail(mailArchive, s);
         markMailApplied(id);
@@ -8192,7 +8211,7 @@
         list.innerHTML = rows.length
           ? rows.map(record => {
             const label = `${record.company || '未填写公司'} · ${positionWithUnit(record.position || '未填写岗位', record.orgUnit, true)}`;
-            const detail = [record.city, record.stage, record.applicationDate].filter(Boolean).join(' · ');
+            const detail = [AJA.getSeasonLabel(record.seasonId),record.city, record.stage, record.applicationDate].filter(Boolean).join(' · ');
             return `<label class="mail-link-item"><input type="checkbox" value="${escapeHtml(record.id)}"${selected.has(String(record.id)) ? ' checked' : ''}><span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(detail || '暂无城市、阶段或投递日期')}</small></span></label>`;
           }).join('')
           : '<div class="mail-link-empty">没有找到匹配的投递记录</div>';
@@ -8260,6 +8279,7 @@
         const mile = p.milestone && typeof p.milestone === 'object' ? p.milestone : {};
         const today = localDateInput(new Date());
         const seed = normalizeRecord({
+          seasonId:mailSeasonId(s),
           company: s.company || '',
           position: s.position || '',
           city: '',
@@ -9052,6 +9072,7 @@
       async function handleCaptureMessage(event) {
         if (event.source !== window || !BRIDGE_SOURCES.includes(event.data?.source)) return;
         if (event.data.type === 'RESUME_REQUEST') {
+          publishSeasonOptions();
           // 插件打开网页版时主动索要简历：立即下发，弥补定时推送可能因内容脚本注入时机而错过
           if (!isResumeEmpty(resume)) pushResumeToPlugin();
           return;

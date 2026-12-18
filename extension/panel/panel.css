@@ -555,3 +555,5 @@ body {
   }
 }
 
+.p-season { display:flex; gap:10px; align-items:center; font-size:13px; margin-bottom:10px }
+.p-season select { flex:1; min-width:0; border:1px solid var(--aja-border); color:inherit; background:transparent; padding:7px; border-radius:10px }

@@ -77,10 +77,23 @@ function computeWatermark(mailbox, fetchedUids, prevMeta) {
 
 // 由邮件 + AI/占位结果组装一条建议（契约见计划文件「建议文件契约」）
 // ctx（v4.22.0）：{ uidValidity, mailbox } —— 稳定标识的后半段，来自当前打开的邮箱。
+function recruitmentSeason(mail) {
+  const text = `${mail.subject || ''}\n${mail.textBody || ''}`;
+  const years = [...new Set([...text.matchAll(/(20\d\d)\s*届/g)].map(m=>Number(m[1])))];
+  const hits = [...text.matchAll(/([春秋])(?:季)?\s*(?:校园|校)?招(?:聘)?/g)];
+  const types = [...new Set(hits.map(m=>m[1]))];
+  const ambiguous = years.length > 1 || types.length > 1;
+  const graduationYear = years.length === 1 ? years[0] : null;
+  const seasonType = !ambiguous && types.length === 1 ? (types[0] === '春' ? 'spring' : 'autumn') : '';
+  return {graduationYear, seasonType, seasonEvidence: [...new Set(hits.map(m=>m[0]))].join(' / ').slice(0,80),
+    seasonConfidence: seasonType ? (graduationYear ? 1 : 0.8) : 0};
+}
+
 function buildSuggestion(mail, result, ctx) {
   const r = result || {};
   const c = ctx || {};
   return {
+    ...recruitmentSeason(mail),
     id: `uid-${mail.sourceUid}`,
     sourceUid: Number(mail.sourceUid) || 0,
     // v4.22.0 稳定标识：Message-ID 优先（换邮箱/换服务器后 UID 会变，它不会）；

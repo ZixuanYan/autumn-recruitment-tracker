@@ -38,6 +38,7 @@ if (IS_TRACKER_PAGE) {
   // ================= 实时推送中继 =================
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request && request.type === MSG.RELAY_TO_TRACKER && request.record) {
+      if (!document.querySelector('#recordSeason') || document.querySelector('dialog[open]')) { sendResponse({ok:false}); return; }
       window.postMessage({
         source: AJA.BRIDGE_SOURCE,
         type: 'CAPTURE_SUBMIT',
@@ -90,6 +91,8 @@ if (IS_TRACKER_PAGE) {
   // 推送首条（只 peek 不删除）：等弹窗确实打开→用户处理→弹窗关闭后，才由 observer 出队
   function pushNextPending() {
     if (driveAborted || awaitingId || !pendingDrive.length) return;
+    if (!document.querySelector('#recordSeason')) return;
+    if (document.querySelector('dialog[open]')) { setTimeout(pushNextPending,800); return; }
     const record = pendingDrive[0];
     awaitingId = record.id;
     openRetries = 0;
@@ -162,6 +165,12 @@ if (IS_TRACKER_PAGE) {
   // ================= 简历下发接收（网页版保存简历 → 插件本地存储）=================
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
+    if (event.data?.source === 'AUTUMN_TRACKER' && event.data.type === 'SEASONS_PUSH' && Array.isArray(event.data.ids)) {
+      const ids = event.data.ids.filter(id=>/^20\d\d-(autumn|spring)$/.test(id)).slice(0,200);
+      if (ids.includes(event.data.defaultId) && chrome.runtime?.id) {
+        try { chrome.storage.local.set({trackerSeasons:{ids,defaultId:event.data.defaultId}}).catch(()=>{}); } catch (_) {}
+      }
+    }
     if (event.data?.source === 'AUTUMN_TRACKER' && event.data.type === 'RESUME_PUSH' && event.data.resume) {
       // 这一行原先是裸调 chrome.runtime.sendMessage（全插件唯一没有任何防护的调用点）：
       // 扩展重载后它会同步抛 "Extension context invalidated." 冒到网页控制台。
