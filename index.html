@@ -1713,7 +1713,7 @@
     <button id="seasonReload" class="btn" hidden>其他页面已更新数据，点击刷新后继续</button>
     <div class="view" data-view="overview"><div id="seasonSummary"></div>
     <section class="stats" id="overview" aria-label="投递概览">
-      <article class="stat-card" data-metric="total"><div class="stat-top"><span>投递总数</span><span class="stat-icon"><svg><use href="#i-stack"/></svg></span></div><div class="stat-number" id="totalCount">0</div></article>
+      <article class="stat-card" data-metric="total"><div class="stat-top"><span>实际投递</span><span class="stat-icon"><svg><use href="#i-stack"/></svg></span></div><div class="stat-number" id="totalCount">0</div></article>
       <article class="stat-card" data-metric="today"><div class="stat-top"><span>今日投递</span><span class="stat-icon"><svg><use href="#i-today"/></svg></span></div><div class="stat-number" id="todayCount">0</div></article>
       <article class="stat-card" data-metric="active"><div class="stat-top"><span>进行中的流程</span><span class="stat-icon"><svg><use href="#i-flow"/></svg></span></div><div class="stat-number" id="activeCount">0</div></article>
       <article class="stat-card" data-metric="week"><div class="stat-top"><span>七天内安排</span><span class="stat-icon"><svg><use href="#i-calendar"/></svg></span></div><div class="stat-number" id="weekCount">0</div></article>
@@ -2031,6 +2031,7 @@
       <div class="modal-head"><h2 id="dialogTitle">新增投递</h2><button class="close-btn" id="closeDialog" type="button" aria-label="关闭">×</button></div>
       <div class="form-body">
         <div class="form-grid">
+          <div class="field" style="grid-column:1/-1"><label for="recordSeason">招聘季</label><select class="control" id="recordSeason" name="seasonId"></select><div id="seasonHistory" class="hint"></div></div>
           <div class="field"><label for="company">公司 <span class="required">*</span></label><input class="control" id="company" name="company" required maxlength="60" placeholder="例如：星海科技"><div class="hint" id="sameCompanyHint" hidden></div><div class="hint org-split-hint" id="orgSplitHint" hidden></div></div>
           <div class="field">
             <label for="orgUnit">机构 / 子公司 / BU</label>
@@ -2044,7 +2045,7 @@
             <select class="control" id="companyType" name="companyType"><option value="">未设置</option></select>
             <div class="hint">用于洞察里的央国企 / 私企 / 外企统计；插件一键收录时也能直接选</div>
           </div>
-          <div class="field"><label for="applicationDate">投递日期 <span class="required">*</span></label><input class="control" id="applicationDate" name="applicationDate" type="date" required></div>
+          <div class="field"><label for="applicationDate">投递日期（待投递可留空）</label><input class="control" id="applicationDate" name="applicationDate" type="date"></div>
           <div class="field full">
             <label>关键时间</label>
             <div class="hint">分开放：<strong>截止</strong>是必须赶的硬期限，<strong>面试</strong> / <strong>笔试测评</strong>是已确定的安排；安排可填写结束时刻，区间结束不会当成截止。都会进入「未来安排」并可导出到日历。</div>
@@ -2249,7 +2250,7 @@
     <div class="modal-head"><h2>导入投递记录</h2><button class="close-btn" id="closeRecordImportDialog" type="button" aria-label="关闭">×</button></div>
     <div class="form-body record-import-body">
       <p class="capture-note" id="recordImportSummary">正在读取文件…</p>
-      <div class="record-import-legend" id="recordImportLegend"></div>
+      <label>缺失招聘季时归入<select class="control" id="importSeason"></select></label><div class="record-import-legend" id="recordImportLegend"></div>
       <div class="record-import-list" id="recordImportList"></div>
     </div>
     <div class="modal-actions">
@@ -2461,6 +2462,7 @@
       function setTimeline(rec, timeline) {
         rec.timeline = sanitizeTimeline(timeline);
         rec.stage = deriveStage(rec);
+        if (!rec.applicationDate && !['待投递','已结束'].includes(rec.stage)) rec.applicationDate = rec.timeline.at(-1).at || localDateInput(new Date());
         if (rec.stage === 'Offer' && !rec.offer) rec.offer = normalizeOffer(null, true);
         rec.updatedAt = Date.now();
         return rec;
@@ -2840,7 +2842,7 @@
       restoreSeasonJournal();
       let records = loadRecords();
       let seasonConfig = normalizeSeasonConfig(readSetting(SEASON_KEY, null), records);
-      let seasonScope = readSetting(SCOPE_KEY, 'all');
+      let seasonScope = readSetting(SCOPE_KEY, records.length ? 'all' : seasonConfig.defaultSeasonId);
       function scopedRecords() { return getScopedRecords(records, seasonScope); }
       // 刷新恢复标记：loadRecords 播种时会 setSampleMode(true)；若上次会话已载入/播种过示例，
       // flag 仍在 localStorage → 读回。keep / 清空 / 快照恢复 / 云同步丢弃都会删 flag。
@@ -2947,9 +2949,9 @@
           primaryLoadState = 'corrupt';
           console.warn('无法读取本地记录', error);
         }
-        const initial = exampleRecords();
+        const initial = [];
         // 标记「当前台账是示例数据」：首启引导会明确告知并提供一键清空，避免用户误把示例当成自己的投递
-        setSampleMode(true);
+        setSampleMode(false);
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(initial)); } catch (error) { console.warn(error); }
         return initial;
       }
@@ -3599,6 +3601,7 @@
           return true;
         } catch (error) {
           alert('浏览器未能保存数据。请检查是否禁用了本地存储，或换一个浏览器重试。');
+          return false;
         }
       }
 
@@ -4473,7 +4476,15 @@
         try {
           const parsed = JSON.parse(await file.text());
           assertReadableVersion(parsed);
-          pendingRecordImport = { items: classifyImportedRecords(importRecordSource(parsed)), fileName: file.name };
+          const source = importRecordSource(parsed);
+          const select = $('#importSeason');
+          select.innerHTML = seasonOptions('').replace('请选择招聘季','保留未分类');
+          select.onchange = () => {
+            const rows = source.map(r => r.seasonId || !select.value ? r : {...r, seasonId:select.value,seasonUpdatedAt:Date.now()});
+            pendingRecordImport = {items:classifyImportedRecords(rows),fileName:file.name};
+            renderRecordImportPreview();
+          };
+          select.onchange();
           renderRecordImportPreview();
           $('#recordImportDialog').showModal();
         } catch (error) {
@@ -4590,6 +4601,7 @@
       }
 
       function getVisibleRecords() {
+        const records = scopedRecords();
         const keyword = els.search.value.trim().toLocaleLowerCase('zh-CN');
         const stage = els.filter.value;
         const filtered = records.filter(record => {
@@ -4635,10 +4647,12 @@
         renderCalendarView();
       }
       function renderStats() {
+        const records = scopedRecords();
         const now = new Date();
         const sevenDays = new Date(now.getTime() + 7 * 86400000);
-        els.total.textContent = records.length;
-        els.today.textContent = records.filter(r => r.applicationDate === localDateInput(now)).length;
+        const applied = records.filter(r => r.stage !== '待投递');
+        els.total.textContent = applied.length;
+        els.today.textContent = applied.filter(r => r.applicationDate === localDateInput(now)).length;
         els.active.textContent = records.filter(isActive).length;
         els.week.textContent = records.filter(r => {
           // 口径与旧版一致：只数"有时间点的安排"（面试/笔试测评/其他），不含截止——
@@ -4652,6 +4666,7 @@
       }
 
       function renderDistribution() {
+        const records = scopedRecords();
         const distribution = typeof computeStageDistribution === 'function' ? computeStageDistribution(records) : [];
         const fallback = ['待投递', '已投递', '面试', 'Offer', '已结束'].map(group => ({ group, count: 0, details: [] }));
         const rows = distribution.length ? distribution : fallback;
@@ -4669,6 +4684,7 @@
       let funnelScope = 'record'; // 'record'（按投递记录）| 'company'（按公司去重）
 
       function renderInsights() {
+        const records = scopedRecords();
         const body = $('#insightsBody');
         if (!body) return;
         // 精简/完整的按钮文案与折叠态先同步：首启引导分支会提前 return，
@@ -4698,7 +4714,7 @@
           return;
         }
         const now = new Date();
-        const funnel = computeFunnel(records);
+        const funnel = computeFunnel(records.filter(r => r.stage !== '待投递'));
         const steps = funnelScope === 'company' ? funnel.byCompany : funnel.byRecord;
         $('#funnelNote').textContent = records.length ? (funnelScope === 'company' ? '公司去重口径' : '记录口径') : '还没有记录';
         const scopeBtn = $('#funnelScopeBtn');
@@ -4710,7 +4726,7 @@
             <div class="funnel-bar"><div class="funnel-bar-fill" style="width:${Math.max(step.rate * 100, step.count ? 3 : 0)}%"></div></div>
           </div>${index < steps.length - 1 ? '<div class="funnel-arrow" aria-hidden="true">→</div>' : ''}`).join('');
 
-        const daily = computeDailyApplications(records, 14, now);
+        const daily = computeDailyApplications(records.filter(r => r.stage !== '待投递'), 14, now);
         const spark = sparklinePath(daily, 280, 46);
         $('#sparkSummary').textContent = records.length ? `共 ${spark.total} 条 · 单日最多 ${spark.max}` : '暂无数据';
         $('#sparkSvg').innerHTML = spark.line
@@ -4770,6 +4786,7 @@
       // 城市分布：行式条形（城市 | 双色条 | 投递 N | Offer M），Offer 段用 Offer 绿。
       // 明细挂在悬浮层上（data-tip-kind="city"），行本身不承载长清单，避免面板被撑高。
       function renderCityStats() {
+        const records = scopedRecords();
         const list = $('#cityList'), note = $('#cityNote');
         if (!list) return;
         const stats = computeCityStats(records);
@@ -4804,6 +4821,7 @@
       // 企业性质：一条 100% 堆叠比例条 + 图例数字。固定 4 段（含未设置），
       // 未设置占比高本身就是有用信息——它在提醒你去补填，否则这一维统计不出来。
       function renderCompanyTypeStats() {
+        const records = scopedRecords();
         const bar = $('#ctypeBar'), legend = $('#ctypeLegend'), note = $('#ctypeNote');
         if (!bar || !legend) return;
         const stats = computeCompanyTypeStats(records);
@@ -4858,6 +4876,7 @@
       // 有约 1 秒延迟、且移动端完全不生效——而城市与企业性质的明细正是多行结构。
       let tipTarget = null;
       function showTipFor(target) {
+        const records = scopedRecords();
         const layer = $('#tipLayer');
         if (!layer || !target || !target.dataset) return;
         const kind = target.dataset.tipKind;
@@ -4904,6 +4923,7 @@
 
       // Offer 对比矩阵：手里有 ≥2 个 Offer 时才出现，按意向度降序、同分按签约截止近的先
       function renderOfferMatrix() {
+        const records = scopedRecords();
         const wrap = $('#offerMatrixWrap'), table = $('#offerMatrix');
         if (!wrap || !table) return;
         const offers = typeof getOfferRecords === 'function' ? getOfferRecords(records) : records.filter(record => record.stage === 'Offer');
@@ -4941,6 +4961,7 @@
 
       // 空状态三态：首启（价值主张 + 双 CTA）/ 筛选无结果（回显条件 + 清除）/ 有数据（隐藏）
       function renderEmptyState(visibleCount) {
+        const records = scopedRecords();
         const host = els.empty;
         if (!host) return;
         if (visibleCount > 0) { host.hidden = true; host.innerHTML = ''; return; }
@@ -5089,6 +5110,7 @@
       // .company-unit），再套一层可折叠的机构组头只是把明细往右推、多一次点击，信息量为零。
       // 所以这里只有企业组头一个层级；机构的价值在查重（公司+机构+岗位三要素）与逐行辨识上。
       function renderTable() {
+        const records = scopedRecords();
         const visible = getVisibleRecords();
         // 台账编号 = 「这是我第几次投递」：按投递日期**升序**，最早的 = #0001。
         // 刻意不用 updatedAt——编辑任何一条记录都会刷新它，用它编号会让被编辑的那条跳到 #0001、
@@ -6742,6 +6764,7 @@
       // 记录视图工具条信息（v4.8.0）：台账移出总览后，这里补上「进行中 / 停滞」两个概览数字，
       // 口径与洞察完全一致（isActive / findStalled），避免出现两套算法。
       function updateResultCaption(visibleCount) {
+        const records = scopedRecords();
         if (!els.caption) return;
         const now = new Date();
         const active = records.filter(isActive).length;
@@ -6863,6 +6886,7 @@
       }
 
       function renderBoard() {
+        const records = scopedRecords();
         const host = $('#boardCols');
         if (!host) return;
         const visible = getVisibleRecords();
@@ -7065,7 +7089,7 @@
           { label: '投递网址', value: record.applicationUrl ? '<a class="company-link" href="' + escapeHtml(record.applicationUrl) + '" target="_blank" rel="noopener noreferrer">打开 ↗</a>' : '—' }
         ];
         // 同公司其它投递：按「该记录所在的聚类组」取，比比较键更稳（组键是聚类后的规范键）
-        const siblingGroup = groupRecordsByCompany(records)
+        const siblingGroup = groupRecordsByCompany(scopedRecords())
           .find(group => group.records.some(item => item.id === record.id));
         const others = siblingGroup ? siblingGroup.records.filter(item => item.id !== record.id) : [];
         const notes = Array.isArray(record.notes) ? record.notes : [];
@@ -7175,8 +7199,8 @@
         const q = String(query || '').trim().toLowerCase();
         const items = [];
         const matched = q
-          ? records.filter(record => `${record.company} ${record.orgUnit || ''} ${record.position} ${record.city}`.toLowerCase().includes(q))
-          : records.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 5);
+          ? scopedRecords().filter(record => `${record.company} ${record.orgUnit || ''} ${record.position} ${record.city}`.toLowerCase().includes(q))
+          : scopedRecords().slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 5);
         for (const record of matched.slice(0, 8)) {
           items.push({
             group: '记录', label: `${record.company} · ${record.position || '未填岗位'}`,
@@ -8367,6 +8391,7 @@
       }
 
       function renderCalendarView() {
+        const records = scopedRecords();
         const grid = $('#calendarGrid');
         if (!grid) return;
         const now = new Date();
@@ -8718,6 +8743,7 @@
       }
       // 筛选下拉 = 预设 ∪ 记录中实际出现的自定义阶段（保留当前选择）
       function refreshStageFilter() {
+        const records = scopedRecords();
         const current = els.filter.value;
         const opts = [...STAGE_PRESETS];
         records.forEach(r => { if (r.stage && !opts.includes(r.stage)) opts.push(r.stage); });
@@ -8939,6 +8965,10 @@
         editingId = record?.id || null;
         els.dialogTitle.textContent = record ? '编辑投递' : seed ? '确认识别结果' : '新增投递';
         els.form.reset();
+        const season = $('#recordSeason');
+        season.required = !record || !!record.seasonId;
+        season.innerHTML = seasonOptions(source ? source.seasonId : newSeasonId());
+        if (!season.required && !record.seasonId) season.options[0].textContent = '未分类（建议补充）';
         $('#applicationDate').value = source ? (source.applicationDate || '') : localDateInput(new Date());
         renderTimelineEditor(source);
         renderEventEditor(source);
@@ -8980,6 +9010,7 @@
           // 秋招求职与简历助手插件推送的已收录岗位：走人工确认弹窗，保存后自动快照与云同步
           const submitted = event.data.record || {};
           const seed = normalizeRecord({
+            seasonId: submitted.seasonId,
             company: submitted.company,
             position: submitted.position,
             city: submitted.city,
@@ -9000,7 +9031,7 @@
           // 判成 duplicate，同样触发上述静默改写。
           // 现在：add → 新增弹窗；edit → 打开既有记录（阶段更靠后时只把里程碑**预置进时间线编辑器**，
           // 用户看得到、可改可删，保存才落库）；cancel → 什么都不做。
-          const decision = await resolveDuplicate(findDuplicateRecord(records, seed), seed);
+          const decision = seed.seasonId ? await resolveDuplicate(findDuplicateRecord(records, seed), seed) : {action:'add'};
           if (decision.action === 'cancel') return;
           if (decision.action === 'edit') {
             const target = decision.target;
@@ -9046,9 +9077,16 @@
         const data = {};
         const existing = editingId ? records.find(r => r.id === editingId) : recordDraft;
         if (editingId && !existing) return showToast('记录已被删除，请重新打开');
-        const editable = new Set(['company','position','orgUnit','city','companyType','applicationDate','applicationUrl','recentSchedule','nextAction','referral','intent','salary']);
+        const editable = new Set(['seasonId','company','position','orgUnit','city','companyType','applicationDate','applicationUrl','recentSchedule','nextAction','referral','intent','salary']);
         for (const [key, value] of new FormData(els.form).entries()) if (editable.has(key)) data[key] = value;
+        if (data.seasonId !== undefined && (!editingId || existing.seasonId !== data.seasonId)) data.seasonUpdatedAt = Date.now();
+        if (timeline.at(-1).stage === '待投递') data.applicationDate = '';
+        else if (!data.applicationDate && data.seasonId) data.applicationDate = timeline.find(m => m.stage !== '待投递')?.at || localDateInput(new Date());
         const normalized = normalizeRecord({ ...existing, ...data, id: editingId || cryptoId(), updatedAt: Date.now(), timeline, events: collectEvents() });
+        if (editingId && existing.seasonId !== normalized.seasonId) {
+          const hit = findDuplicateRecord(records.filter(r => r.id !== editingId), normalized);
+          if (!await confirmInApp(`将此记录移至${AJA.getSeasonLabel(normalized.seasonId)}并更新统计。${hit?.mode === 'duplicate' ? '目标季已有重复候选，确定独立保留？' : '继续吗？'}`)) return;
+        }
         let sameCompanyHint = '';
         if (!editingId) {
           // 手填新增：统一走 resolveDuplicate —— duplicate / variant 都给逃生口，same-company 只做非阻断提示
@@ -9061,10 +9099,10 @@
         }
         if (editingId) {
           records = records.map(record => record.id === editingId ? normalized : record);
-          saveRecords('已更新并自动保存');
+          if (saveRecords('已更新并自动保存') === false) { records = records.map(r => r.id === editingId ? existing : r); return; }
         } else {
           records.unshift(normalized);
-          saveRecords(`已新增并自动保存${sameCompanyHint}`);
+          if (saveRecords(`已新增并自动保存${sameCompanyHint}`) === false) { records.shift(); return; }
           // 由「邮件提醒 → 新建记录」交接而来：保存成功后才把该建议标记为已应用（取消则不标记），
           // 并顺手归档正文（与「应用所选」同一条规则：v4.23.0 起无条件归档）
           if (pendingMailSeedId) {

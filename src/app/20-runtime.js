@@ -693,6 +693,7 @@
       }
 
       function renderCalendarView() {
+        const records = scopedRecords();
         const grid = $('#calendarGrid');
         if (!grid) return;
         const now = new Date();
@@ -1044,6 +1045,7 @@
       }
       // 筛选下拉 = 预设 ∪ 记录中实际出现的自定义阶段（保留当前选择）
       function refreshStageFilter() {
+        const records = scopedRecords();
         const current = els.filter.value;
         const opts = [...STAGE_PRESETS];
         records.forEach(r => { if (r.stage && !opts.includes(r.stage)) opts.push(r.stage); });
@@ -1265,6 +1267,10 @@
         editingId = record?.id || null;
         els.dialogTitle.textContent = record ? '编辑投递' : seed ? '确认识别结果' : '新增投递';
         els.form.reset();
+        const season = $('#recordSeason');
+        season.required = !record || !!record.seasonId;
+        season.innerHTML = seasonOptions(source ? source.seasonId : newSeasonId());
+        if (!season.required && !record.seasonId) season.options[0].textContent = '未分类（建议补充）';
         $('#applicationDate').value = source ? (source.applicationDate || '') : localDateInput(new Date());
         renderTimelineEditor(source);
         renderEventEditor(source);
@@ -1306,6 +1312,7 @@
           // 秋招求职与简历助手插件推送的已收录岗位：走人工确认弹窗，保存后自动快照与云同步
           const submitted = event.data.record || {};
           const seed = normalizeRecord({
+            seasonId: submitted.seasonId,
             company: submitted.company,
             position: submitted.position,
             city: submitted.city,
@@ -1326,7 +1333,7 @@
           // 判成 duplicate，同样触发上述静默改写。
           // 现在：add → 新增弹窗；edit → 打开既有记录（阶段更靠后时只把里程碑**预置进时间线编辑器**，
           // 用户看得到、可改可删，保存才落库）；cancel → 什么都不做。
-          const decision = await resolveDuplicate(findDuplicateRecord(records, seed), seed);
+          const decision = seed.seasonId ? await resolveDuplicate(findDuplicateRecord(records, seed), seed) : {action:'add'};
           if (decision.action === 'cancel') return;
           if (decision.action === 'edit') {
             const target = decision.target;
@@ -1372,9 +1379,16 @@
         const data = {};
         const existing = editingId ? records.find(r => r.id === editingId) : recordDraft;
         if (editingId && !existing) return showToast('记录已被删除，请重新打开');
-        const editable = new Set(['company','position','orgUnit','city','companyType','applicationDate','applicationUrl','recentSchedule','nextAction','referral','intent','salary']);
+        const editable = new Set(['seasonId','company','position','orgUnit','city','companyType','applicationDate','applicationUrl','recentSchedule','nextAction','referral','intent','salary']);
         for (const [key, value] of new FormData(els.form).entries()) if (editable.has(key)) data[key] = value;
+        if (data.seasonId !== undefined && (!editingId || existing.seasonId !== data.seasonId)) data.seasonUpdatedAt = Date.now();
+        if (timeline.at(-1).stage === '待投递') data.applicationDate = '';
+        else if (!data.applicationDate && data.seasonId) data.applicationDate = timeline.find(m => m.stage !== '待投递')?.at || localDateInput(new Date());
         const normalized = normalizeRecord({ ...existing, ...data, id: editingId || cryptoId(), updatedAt: Date.now(), timeline, events: collectEvents() });
+        if (editingId && existing.seasonId !== normalized.seasonId) {
+          const hit = findDuplicateRecord(records.filter(r => r.id !== editingId), normalized);
+          if (!await confirmInApp(`将此记录移至${AJA.getSeasonLabel(normalized.seasonId)}并更新统计。${hit?.mode === 'duplicate' ? '目标季已有重复候选，确定独立保留？' : '继续吗？'}`)) return;
+        }
         let sameCompanyHint = '';
         if (!editingId) {
           // 手填新增：统一走 resolveDuplicate —— duplicate / variant 都给逃生口，same-company 只做非阻断提示
@@ -1387,10 +1401,10 @@
         }
         if (editingId) {
           records = records.map(record => record.id === editingId ? normalized : record);
-          saveRecords('已更新并自动保存');
+          if (saveRecords('已更新并自动保存') === false) { records = records.map(r => r.id === editingId ? existing : r); return; }
         } else {
           records.unshift(normalized);
-          saveRecords(`已新增并自动保存${sameCompanyHint}`);
+          if (saveRecords(`已新增并自动保存${sameCompanyHint}`) === false) { records.shift(); return; }
           // 由「邮件提醒 → 新建记录」交接而来：保存成功后才把该建议标记为已应用（取消则不标记），
           // 并顺手归档正文（与「应用所选」同一条规则：v4.23.0 起无条件归档）
           if (pendingMailSeedId) {

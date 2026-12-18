@@ -238,6 +238,7 @@
       // 记录视图工具条信息（v4.8.0）：台账移出总览后，这里补上「进行中 / 停滞」两个概览数字，
       // 口径与洞察完全一致（isActive / findStalled），避免出现两套算法。
       function updateResultCaption(visibleCount) {
+        const records = scopedRecords();
         if (!els.caption) return;
         const now = new Date();
         const active = records.filter(isActive).length;
@@ -359,6 +360,7 @@
       }
 
       function renderBoard() {
+        const records = scopedRecords();
         const host = $('#boardCols');
         if (!host) return;
         const visible = getVisibleRecords();
@@ -561,7 +563,7 @@
           { label: '投递网址', value: record.applicationUrl ? '<a class="company-link" href="' + escapeHtml(record.applicationUrl) + '" target="_blank" rel="noopener noreferrer">打开 ↗</a>' : '—' }
         ];
         // 同公司其它投递：按「该记录所在的聚类组」取，比比较键更稳（组键是聚类后的规范键）
-        const siblingGroup = groupRecordsByCompany(records)
+        const siblingGroup = groupRecordsByCompany(scopedRecords())
           .find(group => group.records.some(item => item.id === record.id));
         const others = siblingGroup ? siblingGroup.records.filter(item => item.id !== record.id) : [];
         const notes = Array.isArray(record.notes) ? record.notes : [];
@@ -671,8 +673,8 @@
         const q = String(query || '').trim().toLowerCase();
         const items = [];
         const matched = q
-          ? records.filter(record => `${record.company} ${record.orgUnit || ''} ${record.position} ${record.city}`.toLowerCase().includes(q))
-          : records.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 5);
+          ? scopedRecords().filter(record => `${record.company} ${record.orgUnit || ''} ${record.position} ${record.city}`.toLowerCase().includes(q))
+          : scopedRecords().slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 5);
         for (const record of matched.slice(0, 8)) {
           items.push({
             group: '记录', label: `${record.company} · ${record.position || '未填岗位'}`,

@@ -82,7 +82,7 @@
     <button id="seasonReload" class="btn" hidden>其他页面已更新数据，点击刷新后继续</button>
     <div class="view" data-view="overview"><div id="seasonSummary"></div>
     <section class="stats" id="overview" aria-label="投递概览">
-      <article class="stat-card" data-metric="total"><div class="stat-top"><span>投递总数</span><span class="stat-icon"><svg><use href="#i-stack"/></svg></span></div><div class="stat-number" id="totalCount">0</div></article>
+      <article class="stat-card" data-metric="total"><div class="stat-top"><span>实际投递</span><span class="stat-icon"><svg><use href="#i-stack"/></svg></span></div><div class="stat-number" id="totalCount">0</div></article>
       <article class="stat-card" data-metric="today"><div class="stat-top"><span>今日投递</span><span class="stat-icon"><svg><use href="#i-today"/></svg></span></div><div class="stat-number" id="todayCount">0</div></article>
       <article class="stat-card" data-metric="active"><div class="stat-top"><span>进行中的流程</span><span class="stat-icon"><svg><use href="#i-flow"/></svg></span></div><div class="stat-number" id="activeCount">0</div></article>
       <article class="stat-card" data-metric="week"><div class="stat-top"><span>七天内安排</span><span class="stat-icon"><svg><use href="#i-calendar"/></svg></span></div><div class="stat-number" id="weekCount">0</div></article>
@@ -400,6 +400,7 @@
       <div class="modal-head"><h2 id="dialogTitle">新增投递</h2><button class="close-btn" id="closeDialog" type="button" aria-label="关闭">×</button></div>
       <div class="form-body">
         <div class="form-grid">
+          <div class="field" style="grid-column:1/-1"><label for="recordSeason">招聘季</label><select class="control" id="recordSeason" name="seasonId"></select><div id="seasonHistory" class="hint"></div></div>
           <div class="field"><label for="company">公司 <span class="required">*</span></label><input class="control" id="company" name="company" required maxlength="60" placeholder="例如：星海科技"><div class="hint" id="sameCompanyHint" hidden></div><div class="hint org-split-hint" id="orgSplitHint" hidden></div></div>
           <div class="field">
             <label for="orgUnit">机构 / 子公司 / BU</label>
@@ -413,7 +414,7 @@
             <select class="control" id="companyType" name="companyType"><option value="">未设置</option></select>
             <div class="hint">用于洞察里的央国企 / 私企 / 外企统计；插件一键收录时也能直接选</div>
           </div>
-          <div class="field"><label for="applicationDate">投递日期 <span class="required">*</span></label><input class="control" id="applicationDate" name="applicationDate" type="date" required></div>
+          <div class="field"><label for="applicationDate">投递日期（待投递可留空）</label><input class="control" id="applicationDate" name="applicationDate" type="date"></div>
           <div class="field full">
             <label>关键时间</label>
             <div class="hint">分开放：<strong>截止</strong>是必须赶的硬期限，<strong>面试</strong> / <strong>笔试测评</strong>是已确定的安排；安排可填写结束时刻，区间结束不会当成截止。都会进入「未来安排」并可导出到日历。</div>
@@ -618,7 +619,7 @@
     <div class="modal-head"><h2>导入投递记录</h2><button class="close-btn" id="closeRecordImportDialog" type="button" aria-label="关闭">×</button></div>
     <div class="form-body record-import-body">
       <p class="capture-note" id="recordImportSummary">正在读取文件…</p>
-      <div class="record-import-legend" id="recordImportLegend"></div>
+      <label>缺失招聘季时归入<select class="control" id="importSeason"></select></label><div class="record-import-legend" id="recordImportLegend"></div>
       <div class="record-import-list" id="recordImportList"></div>
     </div>
     <div class="modal-actions">

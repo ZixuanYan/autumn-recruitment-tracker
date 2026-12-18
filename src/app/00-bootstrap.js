@@ -85,6 +85,7 @@
       function setTimeline(rec, timeline) {
         rec.timeline = sanitizeTimeline(timeline);
         rec.stage = deriveStage(rec);
+        if (!rec.applicationDate && !['待投递','已结束'].includes(rec.stage)) rec.applicationDate = rec.timeline.at(-1).at || localDateInput(new Date());
         if (rec.stage === 'Offer' && !rec.offer) rec.offer = normalizeOffer(null, true);
         rec.updatedAt = Date.now();
         return rec;
@@ -464,7 +465,7 @@
       restoreSeasonJournal();
       let records = loadRecords();
       let seasonConfig = normalizeSeasonConfig(readSetting(SEASON_KEY, null), records);
-      let seasonScope = readSetting(SCOPE_KEY, 'all');
+      let seasonScope = readSetting(SCOPE_KEY, records.length ? 'all' : seasonConfig.defaultSeasonId);
       function scopedRecords() { return getScopedRecords(records, seasonScope); }
       // 刷新恢复标记：loadRecords 播种时会 setSampleMode(true)；若上次会话已载入/播种过示例，
       // flag 仍在 localStorage → 读回。keep / 清空 / 快照恢复 / 云同步丢弃都会删 flag。
@@ -571,9 +572,9 @@
           primaryLoadState = 'corrupt';
           console.warn('无法读取本地记录', error);
         }
-        const initial = exampleRecords();
+        const initial = [];
         // 标记「当前台账是示例数据」：首启引导会明确告知并提供一键清空，避免用户误把示例当成自己的投递
-        setSampleMode(true);
+        setSampleMode(false);
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(initial)); } catch (error) { console.warn(error); }
         return initial;
       }
@@ -1223,6 +1224,7 @@
           return true;
         } catch (error) {
           alert('浏览器未能保存数据。请检查是否禁用了本地存储，或换一个浏览器重试。');
+          return false;
         }
       }
 
@@ -2097,7 +2099,15 @@
         try {
           const parsed = JSON.parse(await file.text());
           assertReadableVersion(parsed);
-          pendingRecordImport = { items: classifyImportedRecords(importRecordSource(parsed)), fileName: file.name };
+          const source = importRecordSource(parsed);
+          const select = $('#importSeason');
+          select.innerHTML = seasonOptions('').replace('请选择招聘季','保留未分类');
+          select.onchange = () => {
+            const rows = source.map(r => r.seasonId || !select.value ? r : {...r, seasonId:select.value,seasonUpdatedAt:Date.now()});
+            pendingRecordImport = {items:classifyImportedRecords(rows),fileName:file.name};
+            renderRecordImportPreview();
+          };
+          select.onchange();
           renderRecordImportPreview();
           $('#recordImportDialog').showModal();
         } catch (error) {
@@ -2214,6 +2224,7 @@
       }
 
       function getVisibleRecords() {
+        const records = scopedRecords();
         const keyword = els.search.value.trim().toLocaleLowerCase('zh-CN');
         const stage = els.filter.value;
         const filtered = records.filter(record => {
@@ -2259,10 +2270,12 @@
         renderCalendarView();
       }
       function renderStats() {
+        const records = scopedRecords();
         const now = new Date();
         const sevenDays = new Date(now.getTime() + 7 * 86400000);
-        els.total.textContent = records.length;
-        els.today.textContent = records.filter(r => r.applicationDate === localDateInput(now)).length;
+        const applied = records.filter(r => r.stage !== '待投递');
+        els.total.textContent = applied.length;
+        els.today.textContent = applied.filter(r => r.applicationDate === localDateInput(now)).length;
         els.active.textContent = records.filter(isActive).length;
         els.week.textContent = records.filter(r => {
           // 口径与旧版一致：只数"有时间点的安排"（面试/笔试测评/其他），不含截止——
@@ -2276,6 +2289,7 @@
       }
 
       function renderDistribution() {
+        const records = scopedRecords();
         const distribution = typeof computeStageDistribution === 'function' ? computeStageDistribution(records) : [];
         const fallback = ['待投递', '已投递', '面试', 'Offer', '已结束'].map(group => ({ group, count: 0, details: [] }));
         const rows = distribution.length ? distribution : fallback;
@@ -2293,6 +2307,7 @@
       let funnelScope = 'record'; // 'record'（按投递记录）| 'company'（按公司去重）
 
       function renderInsights() {
+        const records = scopedRecords();
         const body = $('#insightsBody');
         if (!body) return;
         // 精简/完整的按钮文案与折叠态先同步：首启引导分支会提前 return，
@@ -2322,7 +2337,7 @@
           return;
         }
         const now = new Date();
-        const funnel = computeFunnel(records);
+        const funnel = computeFunnel(records.filter(r => r.stage !== '待投递'));
         const steps = funnelScope === 'company' ? funnel.byCompany : funnel.byRecord;
         $('#funnelNote').textContent = records.length ? (funnelScope === 'company' ? '公司去重口径' : '记录口径') : '还没有记录';
         const scopeBtn = $('#funnelScopeBtn');
@@ -2334,7 +2349,7 @@
             <div class="funnel-bar"><div class="funnel-bar-fill" style="width:${Math.max(step.rate * 100, step.count ? 3 : 0)}%"></div></div>
           </div>${index < steps.length - 1 ? '<div class="funnel-arrow" aria-hidden="true">→</div>' : ''}`).join('');
 
-        const daily = computeDailyApplications(records, 14, now);
+        const daily = computeDailyApplications(records.filter(r => r.stage !== '待投递'), 14, now);
         const spark = sparklinePath(daily, 280, 46);
         $('#sparkSummary').textContent = records.length ? `共 ${spark.total} 条 · 单日最多 ${spark.max}` : '暂无数据';
         $('#sparkSvg').innerHTML = spark.line
@@ -2394,6 +2409,7 @@
       // 城市分布：行式条形（城市 | 双色条 | 投递 N | Offer M），Offer 段用 Offer 绿。
       // 明细挂在悬浮层上（data-tip-kind="city"），行本身不承载长清单，避免面板被撑高。
       function renderCityStats() {
+        const records = scopedRecords();
         const list = $('#cityList'), note = $('#cityNote');
         if (!list) return;
         const stats = computeCityStats(records);
@@ -2428,6 +2444,7 @@
       // 企业性质：一条 100% 堆叠比例条 + 图例数字。固定 4 段（含未设置），
       // 未设置占比高本身就是有用信息——它在提醒你去补填，否则这一维统计不出来。
       function renderCompanyTypeStats() {
+        const records = scopedRecords();
         const bar = $('#ctypeBar'), legend = $('#ctypeLegend'), note = $('#ctypeNote');
         if (!bar || !legend) return;
         const stats = computeCompanyTypeStats(records);
@@ -2482,6 +2499,7 @@
       // 有约 1 秒延迟、且移动端完全不生效——而城市与企业性质的明细正是多行结构。
       let tipTarget = null;
       function showTipFor(target) {
+        const records = scopedRecords();
         const layer = $('#tipLayer');
         if (!layer || !target || !target.dataset) return;
         const kind = target.dataset.tipKind;
@@ -2528,6 +2546,7 @@
 
       // Offer 对比矩阵：手里有 ≥2 个 Offer 时才出现，按意向度降序、同分按签约截止近的先
       function renderOfferMatrix() {
+        const records = scopedRecords();
         const wrap = $('#offerMatrixWrap'), table = $('#offerMatrix');
         if (!wrap || !table) return;
         const offers = typeof getOfferRecords === 'function' ? getOfferRecords(records) : records.filter(record => record.stage === 'Offer');
@@ -2565,6 +2584,7 @@
 
       // 空状态三态：首启（价值主张 + 双 CTA）/ 筛选无结果（回显条件 + 清除）/ 有数据（隐藏）
       function renderEmptyState(visibleCount) {
+        const records = scopedRecords();
         const host = els.empty;
         if (!host) return;
         if (visibleCount > 0) { host.hidden = true; host.innerHTML = ''; return; }
@@ -2713,6 +2733,7 @@
       // .company-unit），再套一层可折叠的机构组头只是把明细往右推、多一次点击，信息量为零。
       // 所以这里只有企业组头一个层级；机构的价值在查重（公司+机构+岗位三要素）与逐行辨识上。
       function renderTable() {
+        const records = scopedRecords();
         const visible = getVisibleRecords();
         // 台账编号 = 「这是我第几次投递」：按投递日期**升序**，最早的 = #0001。
         // 刻意不用 updatedAt——编辑任何一条记录都会刷新它，用它编号会让被编辑的那条跳到 #0001、

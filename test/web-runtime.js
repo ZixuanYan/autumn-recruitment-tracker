@@ -781,6 +781,7 @@ let confirmAnswer = true;
 // 区分「用户明确选了取消按钮」与「什么都没选就关掉」，后者必须中止入库而不是等同于某个按钮。
 let confirmOutcomeValue = 'ok';
 const sandbox2 = {
+  scopedRecords: () => sandbox2.records, seasonScope:'all', seasonTag:()=>'', transferButton:()=>'', historyHtml:()=>'',
   console,
   $: resolveEl,
   els: {
