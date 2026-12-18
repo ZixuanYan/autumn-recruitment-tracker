@@ -1001,3 +1001,25 @@
     .stage-cell[data-stage="测评 / 笔试"] { --stage-color: #76a0cf; --stage-soft: rgba(118, 160, 207, .18); --stage-border: rgba(118, 160, 207, .40); }
     .stage-cell[data-stage="面试"] { --stage-color: #a99be8; --stage-soft: rgba(169, 155, 232, .18); --stage-border: rgba(169, 155, 232, .40); }
     }
+.season-bar { display:grid; gap:8px; margin:0 0 16px; min-width:0 }
+.season-bar select,.season-buttons { border:1px solid var(--line); color:var(--ink); background:var(--surface); border-radius:11px; padding:7px 9px; font-size:13px; min-width:0 }
+.season-buttons { display:flex; background:rgba(128,128,138,.10); padding:3px; gap:3px }
+.season-buttons button { flex:1; border:0; background:transparent; font-size:13px; padding:6px 3px; border-radius:8px; color:var(--ink); white-space:nowrap }
+.season-buttons button[aria-pressed=true] { background:var(--surface); box-shadow:0 1px 4px #0002; font-weight:650; color:var(--accent) }
+.season-tag { display:inline-flex; padding:2px 6px; border-radius:6px; background:#73778015; color:#737780; font-size:11px; white-space:nowrap; font-weight:550; margin:2px 3px }
+.season-tag.spring,.season-buttons .spring[aria-pressed=true] { color:#248a55; background:#248a5514 }
+.season-tag.autumn,.season-buttons .autumn[aria-pressed=true] { color:#a05a09; background:#c9791619 }
+.season-body,.season-list { display:grid; gap:14px; overflow-wrap:anywhere }
+.season-body p { margin:0 }
+.season-body label { font-size:14px }
+.season-list { max-height:32vh; overflow:auto; padding:8px 0; gap:7px }
+.season-footer { display:flex; gap:8px; justify-content:flex-end }
+#seasonError { color:var(--danger,#bd3342) }
+#seasonSummary,#otherSeasons { font-size:13px; margin:0 0 14px; color:var(--muted) }
+#otherSeasons { background:#c9791610; padding:10px 14px; border-radius:12px; color:var(--ink) }
+#otherSeasons button { display:block; margin-top:6px }
+#seasonDialog { width:min(520px,94vw); max-height:90dvh; overflow:auto }
+#seasonReload { position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:9999 }
+.season-mobile { display:none }
+@media(max-width:900px){.app-sidebar .season-bar {display:none}.season-mobile {display:grid;grid-template-columns: minmax(100px, .8fr) minmax(150px,1.2fr)}}
+@media(prefers-color-scheme:dark){.season-tag.spring,.season-buttons .spring[aria-pressed=true]{color:#4ebf87}.season-tag.autumn,.season-buttons .autumn[aria-pressed=true]{color:#dd9c49}}

@@ -49,7 +49,7 @@
         <div class="brand-mark" aria-hidden="true">↗</div>
         <div><div class="sidebar-title">秋招投递管理</div><div class="sidebar-subtitle">从银十到金九 有迹可循</div></div>
       </div>
-      <nav class="sidebar-nav">
+      <div class="season-bar"></div><nav class="sidebar-nav">
         <a class="nav-item is-active" data-route="overview" href="#/overview"><span class="nav-icon"><svg><use href="#i-grid"/></svg></span><span>总览</span></a>
         <a class="nav-item" data-route="calendar" href="#/calendar"><span class="nav-icon"><svg><use href="#i-calendar"/></svg></span><span>日历</span></a>
         <a class="nav-item" data-route="records" href="#/records"><span class="nav-icon"><svg><use href="#i-stack"/></svg></span><span>投递记录</span></a>
@@ -77,8 +77,10 @@
         <button class="btn btn-primary" id="addBtn" type="button" title="新增投递"><span class="icon"><svg><use href="#i-plus"/></svg></span>新增投递</button>
       </div>
     </header>
-
-    <div class="view" data-view="overview">
+    <div class="season-bar season-mobile"></div>
+    <div id="otherSeasons" hidden></div>
+    <button id="seasonReload" class="btn" hidden>其他页面已更新数据，点击刷新后继续</button>
+    <div class="view" data-view="overview"><div id="seasonSummary"></div>
     <section class="stats" id="overview" aria-label="投递概览">
       <article class="stat-card" data-metric="total"><div class="stat-top"><span>投递总数</span><span class="stat-icon"><svg><use href="#i-stack"/></svg></span></div><div class="stat-number" id="totalCount">0</div></article>
       <article class="stat-card" data-metric="today"><div class="stat-top"><span>今日投递</span><span class="stat-icon"><svg><use href="#i-today"/></svg></span></div><div class="stat-number" id="todayCount">0</div></article>
@@ -195,7 +197,7 @@
     </aside>
     </div>
 </div>
-<div class="view" data-view="records" hidden>
+<div class="view" data-view="records" hidden><div><button class="text-button" id="moveRecords">批量修改招聘季</button></div>
     <section class="panel" id="records">
       <div class="panel-head">
         <div><h2 class="panel-title">投递记录</h2><div class="panel-caption" id="resultCaption">共 0 条记录</div></div>
@@ -271,7 +273,7 @@
         <select class="control" id="offerStatusFilter" aria-label="按 Offer 状态筛选"><option value="all">全部状态</option><option value="pending">待决定</option><option value="intent_signed">意向已签</option><option value="contract_signed">合同协议已签</option><option value="rejected">已拒绝</option></select>
         <select class="control" id="offerCityFilter" aria-label="按城市筛选"><option value="all">全部城市</option></select>
         <select class="control" id="offerTypeFilter" aria-label="按企业性质筛选"><option value="all">全部企业性质</option></select>
-        <select class="control" id="offerSortSelect" aria-label="Offer 排序"><option value="score">综合分优先</option><option value="salary">薪资估算优先</option><option value="status">状态排序</option><option value="updated">最近更新</option><option value="company">公司名称</option></select>
+        <label><input type="checkbox" id="allOffers"> 跨季比较</label><select class="control" id="offerSortSelect" aria-label="Offer 排序"><option value="score">综合分优先</option><option value="salary">薪资估算优先</option><option value="status">状态排序</option><option value="updated">最近更新</option><option value="company">公司名称</option></select>
       </div>
       <div id="offerList"></div>
       <section class="offer-compare-panel" id="offerComparePanel" hidden aria-labelledby="offerCompareTitle">
@@ -311,7 +313,7 @@
       </div>
     </section>
     </div>
-<div class="view" data-view="tools" hidden>
+<div class="view" data-view="tools" hidden><div><button class="btn" id="seasonSettings">招聘季管理与迁移</button></div>
     <section class="panel" id="tools" aria-labelledby="toolsTitle">
       <div class="panel-head">
         <div>
@@ -392,6 +394,7 @@
     </div>
   </dialog>
 
+  <dialog id="seasonDialog"></dialog>
   <dialog id="recordDialog">
     <form id="recordForm">
       <div class="modal-head"><h2 id="dialogTitle">新增投递</h2><button class="close-btn" id="closeDialog" type="button" aria-label="关闭">×</button></div>

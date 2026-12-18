@@ -461,6 +461,7 @@
       function readSetting(key, fallback) {
         try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
       }
+      restoreSeasonJournal();
       let records = loadRecords();
       let seasonConfig = normalizeSeasonConfig(readSetting(SEASON_KEY, null), records);
       let seasonScope = readSetting(SCOPE_KEY, 'all');
@@ -1110,7 +1111,7 @@
           const last = new Date(syncConfig.lastSyncAt || 0).getTime();
           if (Number.isNaN(last) || Date.now() - last > 5 * 60 * 1000) syncNow('auto');
         });
-        if (syncConfig.token) setTimeout(() => syncNow('auto'), 1500);
+        // 首次同步在安全恢复完成后执行。
       }
 
       function openSyncDialog() {
@@ -1219,6 +1220,7 @@
             .then(() => persistSafetyLayers(envelope))
             .catch(error => console.warn('附加备份未完成', error));
           scheduleSyncPush();
+          return true;
         } catch (error) {
           alert('浏览器未能保存数据。请检查是否禁用了本地存储，或换一个浏览器重试。');
         }
@@ -2244,6 +2246,7 @@
       }
 
       function render() {
+        renderSeasonBar();
         renderStats();
         refreshStageFilter();
         renderDistribution();

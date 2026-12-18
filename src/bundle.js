@@ -21,7 +21,7 @@ module.exports = {
       'core/dates.js', 'core/ics.js', 'core/company.js', 'core/offers.js',
       'core/insights.js', 'core/calendar.js', 'core/dedupe.js', 'core/seasons.js', 'core/city.js', 'core/text.js', 'core/share-report.js'
     ] },
-    'app/10-views.js',
+    'app/10-views.js', 'app/seasons.js',
     { module: 'mail', files: ['mail/pure.js'] },
     'app/20-runtime.js',
     'app/offers.js'

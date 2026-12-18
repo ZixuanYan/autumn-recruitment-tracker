@@ -1629,6 +1629,28 @@
     .stage-cell[data-stage="测评 / 笔试"] { --stage-color: #76a0cf; --stage-soft: rgba(118, 160, 207, .18); --stage-border: rgba(118, 160, 207, .40); }
     .stage-cell[data-stage="面试"] { --stage-color: #a99be8; --stage-soft: rgba(169, 155, 232, .18); --stage-border: rgba(169, 155, 232, .40); }
     }
+.season-bar { display:grid; gap:8px; margin:0 0 16px; min-width:0 }
+.season-bar select,.season-buttons { border:1px solid var(--line); color:var(--ink); background:var(--surface); border-radius:11px; padding:7px 9px; font-size:13px; min-width:0 }
+.season-buttons { display:flex; background:rgba(128,128,138,.10); padding:3px; gap:3px }
+.season-buttons button { flex:1; border:0; background:transparent; font-size:13px; padding:6px 3px; border-radius:8px; color:var(--ink); white-space:nowrap }
+.season-buttons button[aria-pressed=true] { background:var(--surface); box-shadow:0 1px 4px #0002; font-weight:650; color:var(--accent) }
+.season-tag { display:inline-flex; padding:2px 6px; border-radius:6px; background:#73778015; color:#737780; font-size:11px; white-space:nowrap; font-weight:550; margin:2px 3px }
+.season-tag.spring,.season-buttons .spring[aria-pressed=true] { color:#248a55; background:#248a5514 }
+.season-tag.autumn,.season-buttons .autumn[aria-pressed=true] { color:#a05a09; background:#c9791619 }
+.season-body,.season-list { display:grid; gap:14px; overflow-wrap:anywhere }
+.season-body p { margin:0 }
+.season-body label { font-size:14px }
+.season-list { max-height:32vh; overflow:auto; padding:8px 0; gap:7px }
+.season-footer { display:flex; gap:8px; justify-content:flex-end }
+#seasonError { color:var(--danger,#bd3342) }
+#seasonSummary,#otherSeasons { font-size:13px; margin:0 0 14px; color:var(--muted) }
+#otherSeasons { background:#c9791610; padding:10px 14px; border-radius:12px; color:var(--ink) }
+#otherSeasons button { display:block; margin-top:6px }
+#seasonDialog { width:min(520px,94vw); max-height:90dvh; overflow:auto }
+#seasonReload { position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:9999 }
+.season-mobile { display:none }
+@media(max-width:900px){.app-sidebar .season-bar {display:none}.season-mobile {display:grid;grid-template-columns: minmax(100px, .8fr) minmax(150px,1.2fr)}}
+@media(prefers-color-scheme:dark){.season-tag.spring,.season-buttons .spring[aria-pressed=true]{color:#4ebf87}.season-tag.autumn,.season-buttons .autumn[aria-pressed=true]{color:#dd9c49}}
   </style>
 </head>
 <body>
@@ -1658,7 +1680,7 @@
         <div class="brand-mark" aria-hidden="true">↗</div>
         <div><div class="sidebar-title">秋招投递管理</div><div class="sidebar-subtitle">从银十到金九 有迹可循</div></div>
       </div>
-      <nav class="sidebar-nav">
+      <div class="season-bar"></div><nav class="sidebar-nav">
         <a class="nav-item is-active" data-route="overview" href="#/overview"><span class="nav-icon"><svg><use href="#i-grid"/></svg></span><span>总览</span></a>
         <a class="nav-item" data-route="calendar" href="#/calendar"><span class="nav-icon"><svg><use href="#i-calendar"/></svg></span><span>日历</span></a>
         <a class="nav-item" data-route="records" href="#/records"><span class="nav-icon"><svg><use href="#i-stack"/></svg></span><span>投递记录</span></a>
@@ -1686,8 +1708,10 @@
         <button class="btn btn-primary" id="addBtn" type="button" title="新增投递"><span class="icon"><svg><use href="#i-plus"/></svg></span>新增投递</button>
       </div>
     </header>
-
-    <div class="view" data-view="overview">
+    <div class="season-bar season-mobile"></div>
+    <div id="otherSeasons" hidden></div>
+    <button id="seasonReload" class="btn" hidden>其他页面已更新数据，点击刷新后继续</button>
+    <div class="view" data-view="overview"><div id="seasonSummary"></div>
     <section class="stats" id="overview" aria-label="投递概览">
       <article class="stat-card" data-metric="total"><div class="stat-top"><span>投递总数</span><span class="stat-icon"><svg><use href="#i-stack"/></svg></span></div><div class="stat-number" id="totalCount">0</div></article>
       <article class="stat-card" data-metric="today"><div class="stat-top"><span>今日投递</span><span class="stat-icon"><svg><use href="#i-today"/></svg></span></div><div class="stat-number" id="todayCount">0</div></article>
@@ -1804,7 +1828,7 @@
     </aside>
     </div>
 </div>
-<div class="view" data-view="records" hidden>
+<div class="view" data-view="records" hidden><div><button class="text-button" id="moveRecords">批量修改招聘季</button></div>
     <section class="panel" id="records">
       <div class="panel-head">
         <div><h2 class="panel-title">投递记录</h2><div class="panel-caption" id="resultCaption">共 0 条记录</div></div>
@@ -1880,7 +1904,7 @@
         <select class="control" id="offerStatusFilter" aria-label="按 Offer 状态筛选"><option value="all">全部状态</option><option value="pending">待决定</option><option value="intent_signed">意向已签</option><option value="contract_signed">合同协议已签</option><option value="rejected">已拒绝</option></select>
         <select class="control" id="offerCityFilter" aria-label="按城市筛选"><option value="all">全部城市</option></select>
         <select class="control" id="offerTypeFilter" aria-label="按企业性质筛选"><option value="all">全部企业性质</option></select>
-        <select class="control" id="offerSortSelect" aria-label="Offer 排序"><option value="score">综合分优先</option><option value="salary">薪资估算优先</option><option value="status">状态排序</option><option value="updated">最近更新</option><option value="company">公司名称</option></select>
+        <label><input type="checkbox" id="allOffers"> 跨季比较</label><select class="control" id="offerSortSelect" aria-label="Offer 排序"><option value="score">综合分优先</option><option value="salary">薪资估算优先</option><option value="status">状态排序</option><option value="updated">最近更新</option><option value="company">公司名称</option></select>
       </div>
       <div id="offerList"></div>
       <section class="offer-compare-panel" id="offerComparePanel" hidden aria-labelledby="offerCompareTitle">
@@ -1920,7 +1944,7 @@
       </div>
     </section>
     </div>
-<div class="view" data-view="tools" hidden>
+<div class="view" data-view="tools" hidden><div><button class="btn" id="seasonSettings">招聘季管理与迁移</button></div>
     <section class="panel" id="tools" aria-labelledby="toolsTitle">
       <div class="panel-head">
         <div>
@@ -2001,6 +2025,7 @@
     </div>
   </dialog>
 
+  <dialog id="seasonDialog"></dialog>
   <dialog id="recordDialog">
     <form id="recordForm">
       <div class="modal-head"><h2 id="dialogTitle">新增投递</h2><button class="close-btn" id="closeDialog" type="button" aria-label="关闭">×</button></div>
@@ -2812,6 +2837,7 @@
       function readSetting(key, fallback) {
         try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
       }
+      restoreSeasonJournal();
       let records = loadRecords();
       let seasonConfig = normalizeSeasonConfig(readSetting(SEASON_KEY, null), records);
       let seasonScope = readSetting(SCOPE_KEY, 'all');
@@ -3461,7 +3487,7 @@
           const last = new Date(syncConfig.lastSyncAt || 0).getTime();
           if (Number.isNaN(last) || Date.now() - last > 5 * 60 * 1000) syncNow('auto');
         });
-        if (syncConfig.token) setTimeout(() => syncNow('auto'), 1500);
+        // 首次同步在安全恢复完成后执行。
       }
 
       function openSyncDialog() {
@@ -3570,6 +3596,7 @@
             .then(() => persistSafetyLayers(envelope))
             .catch(error => console.warn('附加备份未完成', error));
           scheduleSyncPush();
+          return true;
         } catch (error) {
           alert('浏览器未能保存数据。请检查是否禁用了本地存储，或换一个浏览器重试。');
         }
@@ -4595,6 +4622,7 @@
       }
 
       function render() {
+        renderSeasonBar();
         renderStats();
         refreshStageFilter();
         renderDistribution();
@@ -7477,6 +7505,173 @@
         return n;
       }
       /*__MAIL_PURE_END__*/
+      function seasonOptions(selected, includeAll = false) {
+        const options = seasonConfig.seasons.map(s => [s.id,s.name]);
+        if (includeAll) {
+          options.unshift(['all','全部届别'],['none','未分类'], ...seasonYears().map(y => [y,`${y} 届全部`]));
+        } else if (!selected) options.unshift(['','请选择招聘季']);
+        else if (!options.some(([v]) => v === selected) && AJA.isValidSeasonId(selected)) options.push([selected,AJA.getSeasonLabel(selected)]);
+        return options.map(([id,label]) => `<option value="${id}" ${selected === id ? 'selected' : ''}>${label}</option>`).join('');
+      }
+      function seasonYears() { return [...new Set(seasonConfig.seasons.map(s => String(s.graduationYear)))]; }
+      function newSeasonId() { return AJA.isValidSeasonId(seasonScope) ? seasonScope : seasonConfig.defaultSeasonId; }
+      function scopeName(scope) {
+        return scope === 'all' ? '全部届别' : scope === 'none' ? '未分类' : /^20\d\d$/.test(scope) ? `${scope} 届全部` : AJA.getSeasonLabel(scope);
+      }
+      function seasonTag(r, force = false) {
+        if (!force && AJA.isValidSeasonId(seasonScope)) return '';
+        return `<span class="season-tag ${AJA.parseSeasonId(r.seasonId)?.type || ''}">${AJA.getSeasonLabel(r.seasonId)}</span>`;
+      }
+      function setScope(scope) {
+        if ($('#recordDialog').open) {
+          if (!confirm('放弃尚未保存的投递修改并切换招聘季？')) return renderSeasonBar();
+          closeDialog();
+        }
+        if (drawerRecordId) closeRecordDrawer();
+        seasonScope = scope;
+        localStorage.setItem(SCOPE_KEY,JSON.stringify(scope));
+        if (offerModuleReady) selectedOfferIds.clear();
+        $('#allOffers').checked = false;
+        if (!scopedRecords().some(r => r.stage === els.filter.value)) els.filter.value = 'all';
+        render();
+        renderMailView();
+        if (parseRoute() === 'tools') renderToolCards();
+      }
+      function renderSeasonBar() {
+        const year = seasonScope.split('-')[0];
+        const years = seasonYears();
+        const base = years.includes(year) ? year : newSeasonId().slice(0,4);
+        const select = `<select aria-label="毕业届别" data-season-year><option value="all">全部届别</option>${years.map(y => `<option value="${y}">${y} 届</option>`).join('')}<option value="none">未分类</option><option value="manage">管理届别…</option></select>`;
+        const buttons = ['', 'autumn','spring'].map((type,i) => {
+          const value = type ? `${base}-${type}` : year === 'all' ? 'all' : base;
+          return `<button type="button" class="${type}" data-scope="${value}" aria-pressed="${value === seasonScope}">${['全部','秋招','春招'][i]}</button>`;
+        }).join('');
+        for (const host of document.querySelectorAll('.season-bar')) {
+          host.innerHTML = `${select}<div class="season-buttons">${buttons}</div>`;
+          host.querySelector('select').value = year;
+        }
+        const list = scopedRecords();
+        $('#seasonSummary').textContent = `${scopeName(seasonScope)} · 累计 ${list.length} 条记录 · 待投递 ${list.filter(r => r.stage === '待投递').length} 条`;
+        const {events,offers} = getCrossSeasonReminders(records,seasonScope,new Date());
+        const host = $('#otherSeasons');
+        host.hidden = !events.length && !offers.length;
+        host.innerHTML = host.hidden ? '' : `<details><summary>其他招聘季有 ${events.length} 项安排、${offers.length} 个待决定 Offer · 查看</summary>${[...events.map(i => [i.record,`${i.date} ${i.time} ${i.type}`]),...offers.map(r => [r,'Offer 待决定'])].map(([r,text]) => `<button class="text-button" data-other="${escapeHtml(r.id)}">${seasonTag(r,true)} ${escapeHtml(r.company)} · ${escapeHtml(text)}</button>`).join('')}<button class="text-button" data-scope="all">显示全部招聘季</button></details>`;
+      }
+      function seasonModal(title,html,action,accept) {
+        const dialog = $('#seasonDialog');
+        dialog.innerHTML = `<div class="modal-head"><h2>${title}</h2><button type="button" class="close-btn" data-cancel>×</button></div><div class="form-body season-body">${html}<div id="seasonError" role="alert"></div><div class="season-footer"><button class="btn" data-cancel>稍后设置</button><button class="btn btn-primary" id="seasonAccept">${action}</button></div></div>`;
+        dialog.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { if (!seasonBusy) dialog.close(); });
+        dialog.oncancel = e => { if (seasonBusy) e.preventDefault(); };
+        $('#seasonAccept').onclick = async e => {
+          const button = e.currentTarget;
+          button.disabled = true;
+          try { await accept(dialog); } catch (error) { $('#seasonError').textContent = error.message; }
+          finally { button.disabled = false; }
+        };
+        if (!dialog.open) dialog.showModal();
+      }
+      function manageSeasons() {
+        seasonModal('招聘季管理',`<label>新增或选择毕业届别<input class="control" type="number" min="2000" max="2099" id="settingYear" value="${newSeasonId().slice(0,4)}"></label><label>默认新增招聘季<select id="defaultType" class="control"><option value="spring">春招</option><option value="autumn">秋招</option></select></label><div>${seasonConfig.seasons.map(s => `${s.name} · ${getScopedRecords(records,s.id).length} 条`).join('<br>')}</div><button class="btn" id="reclassify">整理未分类记录</button><button class="btn" id="downloadCheckpoint">导出迁移前快照</button>`, '保存并切换', dialog => {
+          const id = AJA.buildSeasonId($('#settingYear').value,$('#defaultType').value);
+          if (!id) throw new Error('请输入 2000 到 2099 之间的毕业年份');
+          seasonConfig = normalizeSeasonConfig({...seasonConfig,defaultSeasonId:id,defaultSeasonUpdatedAt:Date.now()});
+          if (!saveRecords()) return;
+          dialog.close(); setScope(id);
+        });
+        $('#defaultType').value = AJA.parseSeasonId(seasonConfig.defaultSeasonId).type;
+        $('#reclassify').onclick = () => openClassification(false);
+        $('#downloadCheckpoint').onclick = async () => {
+          const snapshot = await dbGet('state','beforeMigration');
+          if (snapshot) downloadPayload(snapshot,'校招迁移前完整备份.json'); else $('#seasonError').textContent = '本机没有迁移前快照';
+        };
+      }
+      function restoreSeasonJournal() {
+        const old = readSetting(TX_KEY,null);
+        if (!old) return;
+        localStorage.setItem(STORAGE_KEY,JSON.stringify(old.records));
+        localStorage.setItem(SEASON_KEY,JSON.stringify(old.config));
+        localStorage.removeItem(TX_KEY);
+      }
+      async function commitClassification(ids,seasonId,move,makeSpring) {
+        if (syncBusy || seasonBusy || staleTab) throw new Error('请等待同步完成，或刷新页面后重试');
+        seasonBusy = true;
+        clearTimeout(syncPushTimer);
+        try {
+          const key = move ? 'beforeBatch' : 'beforeMigration';
+          const before = await verifiedSnapshot(key);
+          if (staleTab || JSON.stringify(records) !== JSON.stringify(before.records)) throw new Error('记录已变化，请刷新后重试');
+          const next = applySeasonMigration(records,{ids,seasonId,move});
+          const config = normalizeSeasonConfig({...seasonConfig, migrationVersion:move ? seasonConfig.migrationVersion : 1,
+            ...(makeSpring ? {defaultSeasonId:seasonId.slice(0,4)+'-spring',defaultSeasonUpdatedAt:Date.now()} : {})}, next);
+          if (next.length !== records.length || next.some((r,i) => r.id !== records[i].id)) throw new Error('迁移校验失败');
+          localStorage.setItem(TX_KEY,JSON.stringify({records,config:seasonConfig}));
+          try {
+            for (const [k,v] of [[STORAGE_KEY,next],[SEASON_KEY,config]]) {
+              const raw = JSON.stringify(v);
+              localStorage.setItem(k,raw);
+              if (localStorage.getItem(k) !== raw) throw new Error('写入校验失败');
+            }
+            localStorage.removeItem(TX_KEY);
+          } catch (error) { restoreSeasonJournal(); throw error; }
+          records = next; seasonConfig = config;
+          saveRecords();
+        } finally { seasonBusy = false; }
+      }
+      function openClassification(move) {
+        const list = move ? getVisibleRecords() : records.filter(r => !r.seasonId);
+        if (!list.length) return showToast('没有可整理的记录');
+        const target = move ? newSeasonId() : seasonConfig.defaultSeasonId.slice(0,4)+'-autumn';
+        const setup = `<label>毕业届别<input class="control" id="migrationYear" type="number" value="${target.slice(0,4)}"></label><label>历史记录归属<select class="control" id="migrationType"><option value="autumn">秋招</option><option value="spring">春招</option></select></label><label><input type="checkbox" id="startSpring" checked> 同时创建春招并设为默认</label>`;
+        const destination = () => move ? $('#moveSeason').value : AJA.buildSeasonId($('#migrationYear').value,$('#migrationType').value);
+        const allowed = new Set(list.map(r => r.id));
+        let preview;
+        seasonModal(move ? '批量修改招聘季' : '欢迎使用校招投递管理器 5.0',`<p>共 ${list.length} 条${move ? '当前筛选记录' : '未分类记录'}。操作前会先验证完整快照。</p>${move ? `<label>目标招聘季<select class="control" id="moveSeason">${seasonOptions(target)}</select></label>` : setup}<div id="moveStats"></div><details ${move?'open':''}><summary>查看记录并排除例外</summary><label><input type="checkbox" id="moveAll"> 全选无冲突记录</label><div class="season-list" id="moveList"></div></details><button class="text-button" id="exportBefore">导出完整备份</button>`,move?'确认移动':'确认迁移',async dialog => {
+          const selected = [...dialog.querySelectorAll('[data-move]:checked')].map(el => preview[Number(el.dataset.move)]);
+          const ids = new Set(selected.map(x => x.record.id));
+          if (move && !ids.size) throw new Error('请勾选记录');
+          const nextScope = move ? destination() : $('#startSpring').checked ? destination().slice(0,4)+'-spring' : destination();
+          await commitClassification(ids,destination(),move,!move && $('#startSpring').checked);
+          dialog.close(); setScope(nextScope);
+          showToast(`已归类 ${ids.size} 条，跳过 ${list.length-ids.size} 条，发现 ${preview.filter(x=>x.conflict).length} 条重复候选`);
+        });
+        const update = () => {
+          preview = buildSeasonMigrationPreview(records,{seasonId:destination(),ids:allowed,move});
+          $('#moveStats').textContent = `${preview.length} 条可归类 · ${preview.filter(x=>x.conflict).length} 条可能重复`;
+          $('#moveList').innerHTML = preview.map(({record:r,conflict},i) => `<label><input type="checkbox" data-move="${i}" ${!move ? 'checked':''}> ${escapeHtml(r.company)} · ${escapeHtml(r.position)} ${seasonTag(r,true)} ${conflict?' · 可能重复':''}</label>`).join('');
+          $('#moveAll').checked = !move;
+        };
+        for (const el of document.querySelectorAll('#migrationYear,#migrationType,#moveSeason')) el.onchange = update;
+        $('#moveAll').onchange = e => document.querySelectorAll('[data-move]').forEach((el,i) => el.checked = e.target.checked && !preview[i].conflict);
+        $('#exportBefore').onclick = exportData;
+        update();
+      }
+      async function startSeasonSafety() {
+        window.addEventListener('storage', e => {
+          if (![STORAGE_KEY,SEASON_KEY].includes(e.key) || e.newValue === e.oldValue) return;
+          staleTab = true; clearTimeout(syncPushTimer);
+          $('#seasonReload').hidden = false;
+        });
+        await initializeDataSafety();
+        initializeCloudSync();
+        if (syncConfig.token) await syncNow('auto');
+        if (!sampleDataMode && !seasonConfig.migrationVersion && records.some(r=>!r.seasonId) && !document.querySelector('dialog[open]')) openClassification(false);
+      }
+      function bindSeasonUI() {
+      document.addEventListener('change', e => {
+        if (e.target.matches('[data-season-year]')) {
+          if (e.target.value === 'manage') { renderSeasonBar(); manageSeasons(); }
+          else setScope(e.target.value);
+        }
+      });
+      document.addEventListener('click', e => {
+        const button = e.target.closest('[data-scope],[data-other]');
+        if (button?.dataset.scope) setScope(button.dataset.scope);
+        if (button?.dataset.other) openRecordDrawer(button.dataset.other);
+      });
+      $('#moveRecords').onclick = () => openClassification(true);
+      $('#seasonSettings').onclick = manageSeasons;
+      $('#seasonReload').onclick = () => location.reload();
+      }
 
       // syncNow 读到邮件文件后调用：存原始建议 + meta，再按本机 mailState 过滤（缺失/损坏已在调用方静默处理）
       function applyMailPayload(fileJson) {
@@ -9228,6 +9423,7 @@
           window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}), { once: true });
         }
       }
+      bindSeasonUI();
       initializeRouter();
       populateSelects();
       render();
@@ -9866,9 +10062,8 @@
       $('#closeInstallDialog').addEventListener('click', () => $('#installDialog').close());
       $('#doneInstallDialog').addEventListener('click', () => $('#installDialog').close());
       $('#installDialog').addEventListener('click', event => { if (event.target === $('#installDialog')) $('#installDialog').close(); });
-      initializeDataSafety();
+      startSeasonSafety();
       initializeMobileApp();
-      initializeCloudSync();
       // 简历下发：本地非空简历推给同页插件（content script 注入时机不确定，重试覆盖）
       if (!isResumeEmpty(resume)) {
         setTimeout(pushResumeToPlugin, 1000);

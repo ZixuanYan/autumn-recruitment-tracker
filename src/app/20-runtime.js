@@ -1749,6 +1749,7 @@
           window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(() => {}), { once: true });
         }
       }
+      bindSeasonUI();
       initializeRouter();
       populateSelects();
       render();
@@ -2387,9 +2388,8 @@
       $('#closeInstallDialog').addEventListener('click', () => $('#installDialog').close());
       $('#doneInstallDialog').addEventListener('click', () => $('#installDialog').close());
       $('#installDialog').addEventListener('click', event => { if (event.target === $('#installDialog')) $('#installDialog').close(); });
-      initializeDataSafety();
+      startSeasonSafety();
       initializeMobileApp();
-      initializeCloudSync();
       // 简历下发：本地非空简历推给同页插件（content script 注入时机不确定，重试覆盖）
       if (!isResumeEmpty(resume)) {
         setTimeout(pushResumeToPlugin, 1000);
