@@ -1700,7 +1700,7 @@
         <p class="subtitle" id="viewSubtitle">今天也别忘了跟进重要机会</p>
       </div>
       <div class="top-actions">
-        <button class="btn" id="exportRecordsBtn" type="button" title="导出投递记录（台账 JSON 备份）"><span class="icon"><svg><use href="#i-download"/></svg></span>导出投递记录</button>
+        <button class="btn" id="exportRecordsBtn" type="button" title="完整备份所有招聘季（JSON）"><span class="icon"><svg><use href="#i-download"/></svg></span>导出投递记录</button>
         <button class="btn" id="exportShareReportBtn" type="button" title="导出只读 HTML 招聘进展报告"><span class="icon"><svg><use href="#i-file-down"/></svg></span>分享报告</button>
         <button class="btn" id="exportResumeBtn" type="button" title="导出简历 JSON"><span class="icon"><svg><use href="#i-file-down"/></svg></span>导出简历</button>
         <button class="btn" id="topSyncBtn" type="button" title="云同步"><span class="icon"><svg><use href="#i-cloud"/></svg></span>云同步</button>
@@ -2099,7 +2099,7 @@
     <div class="modal-head"><h2 id="icsExportTitle">导出日程到系统日历</h2><button class="close-btn" id="closeIcsExportDialog" type="button" aria-label="关闭">×</button></div>
     <div class="form-body">
       <p class="capture-note">默认导出全部日程，包括历史、已完成和已结束事项。导出的日程不含下一步行动和投递网址。</p>
-      <fieldset class="section-type-set" id="icsExportModes" aria-label="导出范围">
+      <label>招聘季<select class="control" id="icsSeason"></select></label><fieldset class="section-type-set" id="icsExportModes" aria-label="导出范围">
         <legend>导出范围</legend>
         <label class="section-type-opt"><input type="radio" name="icsExportMode" value="all" checked><span class="section-type-body"><strong>全部日程</strong><span id="icsCountAll">—</span></span></label>
         <label class="section-type-opt"><input type="radio" name="icsExportMode" value="month"><span class="section-type-body"><strong>当前月份</strong><span id="icsCountMonth">—</span></span></label>
@@ -2114,7 +2114,7 @@
     <div class="modal-head"><h2 id="shareReportTitle">导出分享报告</h2><button class="close-btn" id="closeShareReportDialog" type="button" aria-label="关闭">×</button></div>
     <div class="form-body">
       <p class="capture-note">选择报告范围。指标、阶段分布和投递记录都会按所选城市重新统计，不会修改原台账。</p>
-      <div class="field"><label for="shareReportCity">城市范围</label><select class="control" id="shareReportCity"></select></div>
+      <label>招聘季<select class="control" id="shareSeason"></select></label><div class="field"><label for="shareReportCity">城市范围</label><select class="control" id="shareReportCity"></select></div>
     </div>
     <div class="modal-actions"><button class="btn" id="cancelShareReportBtn" type="button">取消</button><button class="btn btn-primary" id="confirmShareReportBtn" type="button">导出报告</button></div>
   </dialog>
@@ -6020,7 +6020,7 @@
         for (const item of list) {
           const mailId = String((item && item.event && item.event.mailId) || '');
           if (!mailId) { out.push(Object.assign({}, item, { aggregate: null })); continue; }
-          const key = `${mailId}|${item.date}|${item.type}`;
+          const key = `${mailId}|${item.date}|${item.type}|${item.record.seasonId || ''}`;
           const group = groups.get(key);
           if (group) {
             group.members.push(item);
@@ -6474,7 +6474,7 @@
       ['笔试 / 测评', r => timelineStages(r).some(s => ['测评', '笔试', '机试'].includes(s))],
       ['面试', r => timelineStages(r).some(s => s.includes('面'))],
       ['Offer', r => currentStage(r) === 'Offer']
-    ].map(([label, test]) => [label, list.filter(test).length]);
+    ].map(([label, test]) => [label, list.filter(r=>currentStage(r)!=='待投递').filter(test).length]);
     const cityStats = typeof computeCityStats === 'function' ? computeCityStats(list) : [];
     const cities = cityStats.map(row => ({ name: row.city || '未填写', count: row.total, offers: row.offers || 0 }));
     const scopedCities = cityFilter == null ? cities : cities.filter(row => (cityFilter ? row.name === cityFilter : row.name === '未填写'));
@@ -6496,7 +6496,7 @@
       const detail = (row.details || []).map(item => `${item.label} ${item.count}`).join(' · ');
       return `<div class="bar-row" title="${esc(`${row.group}：${row.count} 条${detail ? ` · ${detail}` : ''}`)}"><span>${esc(row.group)}</span><b>${row.count}</b><i><em style="width:${Math.round(row.count / Math.max(1, list.length) * 100)}%"></em></i></div>`;
     }).join('') : '<p class="muted">暂无阶段数据</p>';
-    const funnelHtml = funnel.map(([name, count], i) => `<div class="funnel"><span>${esc(name)}</span><strong>${count}</strong><small>${i ? `${Math.round(count / Math.max(1, list.length) * 100)}%` : '基准'}</small></div>`).join('');
+    const funnelHtml = funnel.map(([name, count], i) => `<div class="funnel"><span>${esc(name)}</span><strong>${count}</strong><small>${i ? `${Math.round(count / Math.max(1, funnel[0][1]) * 100)}%` : '基准'}</small></div>`).join('');
     const cityMax = Math.max(1, ...namedCities.map(row => row.count));
     const cityHtml = namedCities.length ? namedCities.map(row => `<li class="city-row"><span class="city-name">${esc(row.name)}</span><span class="city-bar"><i style="width:${Math.round(row.count / cityMax * 100)}%"></i><em style="width:${Math.round(row.offers / cityMax * 100)}%"></em></span><b>${row.count}</b><small>${row.offers ? `Offer ${row.offers}` : '—'}</small></li>`).join('') : '<li>未填写 <b>0</b></li>';
     const typeTotal = Math.max(1, list.length);
@@ -7745,6 +7745,7 @@
         if (!list.length) return showToast('该届暂无秋招记录');
         seasonModal('从秋招记录中选择',`<select class="control" id="autumnSource">${list.map(r=>`<option value="${escapeHtml(r.id)}">${escapeHtml(r.company)} · ${escapeHtml(r.position)}</option>`).join('')}</select>`,'下一步',dialog=>{const id=$('#autumnSource').value;dialog.close();startTransfer(id);});
       }
+      function exportScope(id) { return getScopedRecords(records,$('#'+id).value); }
 
       // syncNow 读到邮件文件后调用：存原始建议 + meta，再按本机 mailState 过滤（缺失/损坏已在调用方静默处理）
       function applyMailPayload(fileJson) {
@@ -8547,7 +8548,7 @@
         const state = done
           ? `<span class="cal-row-state ${counts.withdrawn && !counts.completed && !counts.rejected ? 'is-withdrawn' : counts.rejected && !counts.completed && !counts.withdrawn ? 'is-rejected' : 'is-settled'}">${statusText || '已结束'}</span>`
           : (item.overdue ? '<span class="cal-row-state is-overdue">逾期未处理</span>' : '');
-        const key = `${agg.mailId}|${item.date}|${item.type}`;
+        const key = `${agg.mailId}|${item.date}|${item.type}` + (item.record.seasonId ? `|${item.record.seasonId}` : '');
         const expanded = calFlowExpandedKey === key;
         const posText = agg.positions.map(p => `${p.record.company || ''} ${p.record.position || ''}${p.record.orgUnit ? `（${p.record.orgUnit}）` : ''}${p.settled ? ' ✓' : ''}`).join('；');
         const eventClock = item.time ? `${item.time}${item.endTime ? `-${item.endTime}` : ''}` : '';
@@ -8588,7 +8589,7 @@
         const date = parts[1] || '';
         const type = parts[2] || '';
         if (!mailId || !date || !type) return [];
-        return records.filter(r => (r.events || []).some(ev =>
+        return records.filter(r => (r.seasonId || '') === (parts[3] || '') && (r.events || []).some(ev =>
           ev && ev.mailId === mailId && ev.type === type && String(ev.at || '').slice(0, 10) === date));
       }
 
@@ -8685,7 +8686,7 @@
       async function renderToolCards() {
         const icsBadge = $('#toolIcsBadge');
         if (icsBadge) {
-          const count = collectCalendarExportEvents(records, { mode: 'all', now: new Date() }).length;
+          const count = collectCalendarExportEvents(scopedRecords(), { mode: 'all', now: new Date() }).length;
           icsBadge.textContent = count ? `共 ${count} 项日程` : '暂无日程';
           icsBadge.className = count ? 'tool-status ok' : 'tool-status';
         }
@@ -9282,18 +9283,25 @@
 
       function exportData() {
         const date = localDateInput(new Date());
-        downloadPayload(createEnvelope(records), `秋招投递记录-${date}.json`);
+        downloadPayload(createEnvelope(records), `校招完整备份-${date}.json`);
         showToast(`已导出 ${records.length} 条记录，原数据未改变`);
       }
 
       function openShareReportDialog() {
+        const season = $('#shareSeason');
+        season.innerHTML = seasonOptions(seasonScope,true);
+        season.onchange = refreshShareCities;
+        refreshShareCities();
+        $('#shareReportDialog').showModal();
+      }
+      function refreshShareCities() {
+        const records = exportScope('shareSeason');
         if (!records.length) { showToast('暂无可导出的投递记录'); return; }
         const select = $('#shareReportCity');
         if (!select) return;
         const options = [{ key: '__all__', label: '全部城市', count: records.length }, ...(typeof getShareReportCityOptions === 'function' ? getShareReportCityOptions(records) : [])];
         select.innerHTML = options.map(option => `<option value="${escapeHtml(option.key === '' ? '__unknown__' : option.key)}" data-label="${escapeHtml(option.label)}">${escapeHtml(option.label)}（${option.count} 条）</option>`).join('');
         select.value = '__all__';
-        $('#shareReportDialog').showModal();
       }
 
       function closeShareReportDialog() {
@@ -9302,13 +9310,14 @@
       }
 
       function exportShareReport() {
+        const records = exportScope('shareSeason');
         const select = $('#shareReportCity');
         const dialog = $('#shareReportDialog');
         if (!select || !dialog) return;
         const selectedValue = select.value;
         const cityFilter = selectedValue === '__all__' ? null : selectedValue === '__unknown__' ? '' : selectedValue;
         const option = select.options[select.selectedIndex];
-        const scopeLabel = option ? option.dataset.label : '全部城市';
+        const scopeLabel = scopeName($('#shareSeason').value)+' · '+(option ? option.dataset.label : '全部城市');
         closeShareReportDialog();
         const proceed = sampleDataMode
           ? confirmInApp(`当前台账是首次打开时的示例数据，共 ${records.length} 条。确定要导出${scopeLabel}的示例报告吗？`, { title: '导出示例报告', confirmText: '继续导出' })
@@ -9363,7 +9372,10 @@
         icsDialogContext = context;
         const allRadio = document.querySelector('input[name="icsExportMode"][value="all"]');
         if (allRadio) allRadio.checked = true;
-        updateIcsExportCounts(records, context);
+        const season = $('#icsSeason');
+        season.innerHTML = seasonOptions(seasonScope,true);
+        season.onchange = () => updateIcsExportCounts(exportScope('icsSeason'),context);
+        season.onchange();
         const dialog = $('#icsExportDialog');
         if (dialog) dialog.showModal();
       }
@@ -9389,13 +9401,13 @@
         const selected = document.querySelector('input[name="icsExportMode"]:checked');
         const mode = selected ? selected.value : 'all';
         const context = icsDialogContext || icsExportContext();
-        const events = icsExportEvents(records, mode, context);
+        const events = icsExportEvents(exportScope('icsSeason'), mode, context);
         if (!events.length) { showToast('所选范围暂无日程'); return; }
         const labels = { all: '全部', month: '本月', day: '当日', open: '仅未完成' };
         const label = labels[mode] || '全部';
         const safeLabel = label.replace(/[\\/:*?"<>|]/g, '-');
         const stamp = mode === 'month' ? `${context.year}-${String(context.month + 1).padStart(2, '0')}` : mode === 'day' ? context.date : localDateInput(new Date());
-        downloadText(buildIcs(events, `秋招日程-${label}`), `秋招日程-${safeLabel}-${stamp}.ics`, 'text/calendar;charset=utf-8');
+        downloadText(buildIcs(events, `校招日程-${label}`), `校招日程-${scopeName($('#icsSeason').value)}-${safeLabel}-${stamp}.ics`, 'text/calendar;charset=utf-8');
         closeIcsExportDialog();
         icsDialogContext = null;
         showToast(`已导出 ${events.length} 项日程`);
@@ -10186,7 +10198,7 @@
         return result.score == null ? '暂未评分' : `${result.score.toFixed(1)} / 10 · ${result.rated}/${result.total}`;
       }
       function offerFilteredRecords() {
-        let list = getOfferRecords(records);
+        let list = getOfferRecords($('#allOffers').checked ? records : scopedRecords());
         if (offerFilterStatus !== 'all') list = list.filter(record => record.offer && record.offer.status === offerFilterStatus);
         if (offerFilterCity !== 'all') list = list.filter(record => String(record.city || '') === offerFilterCity);
         if (offerFilterType !== 'all') list = list.filter(record => String(record.companyType || '') === offerFilterType);
@@ -10222,7 +10234,7 @@
       function renderOffersView() {
         const host = $('#offerList');
         if (!host) return;
-        const all = getOfferRecords(records);
+        const all = getOfferRecords($('#allOffers').checked ? records : scopedRecords());
         offerFilterOptions(all);
         const list = offerFilteredRecords();
         renderOfferSummary(all);
@@ -10239,7 +10251,7 @@
         host.innerHTML = `<div class="table-scroll offer-table-scroll"><table class="offer-table"><thead><tr><th>对比</th><th>公司 / 岗位</th><th>城市</th><th>状态</th><th>薪资</th><th>综合分</th>${criteria.map(item => `<th>${escapeHtml(item.label)}</th>`).join('')}<th>操作</th></tr></thead><tbody>${list.map(record => {
           const score = computeOfferScore(record.offer, offerRules);
           const selectedClass = selectedOfferIds.has(record.id) ? ' is-selected' : '';
-          return `<tr class="offer-row${selectedClass}" data-offer-id="${escapeHtml(record.id)}"><td data-label="对比"><input type="checkbox" class="offer-select" data-offer-select="${escapeHtml(record.id)}"${selectedOfferIds.has(record.id) ? ' checked' : ''} aria-label="选择 ${escapeHtml(record.company)}"></td><td data-label="公司 / 岗位"><strong>${escapeHtml(record.company || '未填写公司')}</strong>${record.orgUnit ? `<span class="offer-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}<div class="offer-position">${escapeHtml(record.position || '未填写岗位')}</div></td><td data-label="城市">${escapeHtml(record.city || '未填写')}</td><td data-label="状态"><span class="offer-status ${offerStatusClass(record.offer?.status)}">${escapeHtml(offerStatusLabel(record.offer?.status))}</span></td><td data-label="薪资">${escapeHtml(offerCompensationText(record.offer))}</td><td data-label="综合分"><strong>${score.score == null ? '—' : score.score.toFixed(1)}</strong><small class="offer-score-meta">${score.rated}/${score.total}</small></td>${criteria.map(item => `<td data-label="${escapeHtml(item.label)}">${record.offer?.ratings?.[item.id] ? `${escapeHtml(record.offer.ratings[item.id])}/10` : '—'}</td>`).join('')}<td data-label="操作"><button class="btn btn-small btn-primary" type="button" data-offer-action="edit" data-offer-id="${escapeHtml(record.id)}">编辑</button></td></tr>`;
+          return `<tr class="offer-row${selectedClass}" data-offer-id="${escapeHtml(record.id)}"><td data-label="对比"><input type="checkbox" class="offer-select" data-offer-select="${escapeHtml(record.id)}"${selectedOfferIds.has(record.id) ? ' checked' : ''} aria-label="选择 ${escapeHtml(record.company)}"></td><td data-label="公司 / 岗位"><strong>${escapeHtml(record.company || '未填写公司')}</strong>${seasonTag(record,true)}${record.orgUnit ? `<span class="offer-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}<div class="offer-position">${escapeHtml(record.position || '未填写岗位')}</div></td><td data-label="城市">${escapeHtml(record.city || '未填写')}</td><td data-label="状态"><span class="offer-status ${offerStatusClass(record.offer?.status)}">${escapeHtml(offerStatusLabel(record.offer?.status))}</span></td><td data-label="薪资">${escapeHtml(offerCompensationText(record.offer))}</td><td data-label="综合分"><strong>${score.score == null ? '—' : score.score.toFixed(1)}</strong><small class="offer-score-meta">${score.rated}/${score.total}</small></td>${criteria.map(item => `<td data-label="${escapeHtml(item.label)}">${record.offer?.ratings?.[item.id] ? `${escapeHtml(record.offer.ratings[item.id])}/10` : '—'}</td>`).join('')}<td data-label="操作"><button class="btn btn-small btn-primary" type="button" data-offer-action="edit" data-offer-id="${escapeHtml(record.id)}">编辑</button></td></tr>`;
         }).join('')}</tbody></table></div>`;
         renderOfferCompare(list);
       }
@@ -10252,7 +10264,7 @@
         host.innerHTML = `<div class="offer-compare-grid">${selected.map(record => {
           const score = computeOfferScore(record.offer, offerRules);
           const ratings = criteria.map(item => `<div class="offer-compare-line"><span>${escapeHtml(item.label)}</span><b>${record.offer?.ratings?.[item.id] ? `${escapeHtml(record.offer.ratings[item.id])}/10` : '—'}</b></div>`).join('');
-          return `<article class="offer-compare-card"><div class="offer-compare-company"><strong>${escapeHtml(record.company || '未填写公司')}</strong><span>${escapeHtml(record.position || '未填写岗位')}</span></div><div class="offer-compare-line"><span>城市 / 企业性质</span><b>${escapeHtml(record.city || '未填写')} · ${escapeHtml(record.companyType || '未设置')}</b></div><div class="offer-compare-line"><span>状态</span><b>${escapeHtml(offerStatusLabel(record.offer?.status))}</b></div><div class="offer-compare-line"><span>薪资</span><b>${escapeHtml(offerCompensationText(record.offer))}</b></div><div class="offer-compare-line"><span>综合分</span><b>${score.score == null ? '暂未评分' : `${score.score.toFixed(1)} / 10`}</b></div>${ratings}<div class="offer-compare-note">${escapeHtml(record.offer?.compensation?.note || '暂无备注')}</div></article>`;
+          return `<article class="offer-compare-card"><div class="offer-compare-company"><strong>${escapeHtml(record.company || '未填写公司')}</strong>${seasonTag(record,true)}<span>${escapeHtml(record.position || '未填写岗位')}</span></div><div class="offer-compare-line"><span>城市 / 企业性质</span><b>${escapeHtml(record.city || '未填写')} · ${escapeHtml(record.companyType || '未设置')}</b></div><div class="offer-compare-line"><span>状态</span><b>${escapeHtml(offerStatusLabel(record.offer?.status))}</b></div><div class="offer-compare-line"><span>薪资</span><b>${escapeHtml(offerCompensationText(record.offer))}</b></div><div class="offer-compare-line"><span>综合分</span><b>${score.score == null ? '暂未评分' : `${score.score.toFixed(1)} / 10`}</b></div>${ratings}<div class="offer-compare-note">${escapeHtml(record.offer?.compensation?.note || '暂无备注')}</div></article>`;
         }).join('')}</div>`;
         panel.hidden = false;
       }

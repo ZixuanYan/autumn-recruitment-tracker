@@ -71,7 +71,7 @@
       ['笔试 / 测评', r => timelineStages(r).some(s => ['测评', '笔试', '机试'].includes(s))],
       ['面试', r => timelineStages(r).some(s => s.includes('面'))],
       ['Offer', r => currentStage(r) === 'Offer']
-    ].map(([label, test]) => [label, list.filter(test).length]);
+    ].map(([label, test]) => [label, list.filter(r=>currentStage(r)!=='待投递').filter(test).length]);
     const cityStats = typeof computeCityStats === 'function' ? computeCityStats(list) : [];
     const cities = cityStats.map(row => ({ name: row.city || '未填写', count: row.total, offers: row.offers || 0 }));
     const scopedCities = cityFilter == null ? cities : cities.filter(row => (cityFilter ? row.name === cityFilter : row.name === '未填写'));
@@ -93,7 +93,7 @@
       const detail = (row.details || []).map(item => `${item.label} ${item.count}`).join(' · ');
       return `<div class="bar-row" title="${esc(`${row.group}：${row.count} 条${detail ? ` · ${detail}` : ''}`)}"><span>${esc(row.group)}</span><b>${row.count}</b><i><em style="width:${Math.round(row.count / Math.max(1, list.length) * 100)}%"></em></i></div>`;
     }).join('') : '<p class="muted">暂无阶段数据</p>';
-    const funnelHtml = funnel.map(([name, count], i) => `<div class="funnel"><span>${esc(name)}</span><strong>${count}</strong><small>${i ? `${Math.round(count / Math.max(1, list.length) * 100)}%` : '基准'}</small></div>`).join('');
+    const funnelHtml = funnel.map(([name, count], i) => `<div class="funnel"><span>${esc(name)}</span><strong>${count}</strong><small>${i ? `${Math.round(count / Math.max(1, funnel[0][1]) * 100)}%` : '基准'}</small></div>`).join('');
     const cityMax = Math.max(1, ...namedCities.map(row => row.count));
     const cityHtml = namedCities.length ? namedCities.map(row => `<li class="city-row"><span class="city-name">${esc(row.name)}</span><span class="city-bar"><i style="width:${Math.round(row.count / cityMax * 100)}%"></i><em style="width:${Math.round(row.offers / cityMax * 100)}%"></em></span><b>${row.count}</b><small>${row.offers ? `Offer ${row.offers}` : '—'}</small></li>`).join('') : '<li>未填写 <b>0</b></li>';
     const typeTotal = Math.max(1, list.length);

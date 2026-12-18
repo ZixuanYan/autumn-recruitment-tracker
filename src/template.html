@@ -69,7 +69,7 @@
         <p class="subtitle" id="viewSubtitle">今天也别忘了跟进重要机会</p>
       </div>
       <div class="top-actions">
-        <button class="btn" id="exportRecordsBtn" type="button" title="导出投递记录（台账 JSON 备份）"><span class="icon"><svg><use href="#i-download"/></svg></span>导出投递记录</button>
+        <button class="btn" id="exportRecordsBtn" type="button" title="完整备份所有招聘季（JSON）"><span class="icon"><svg><use href="#i-download"/></svg></span>导出投递记录</button>
         <button class="btn" id="exportShareReportBtn" type="button" title="导出只读 HTML 招聘进展报告"><span class="icon"><svg><use href="#i-file-down"/></svg></span>分享报告</button>
         <button class="btn" id="exportResumeBtn" type="button" title="导出简历 JSON"><span class="icon"><svg><use href="#i-file-down"/></svg></span>导出简历</button>
         <button class="btn" id="topSyncBtn" type="button" title="云同步"><span class="icon"><svg><use href="#i-cloud"/></svg></span>云同步</button>
@@ -468,7 +468,7 @@
     <div class="modal-head"><h2 id="icsExportTitle">导出日程到系统日历</h2><button class="close-btn" id="closeIcsExportDialog" type="button" aria-label="关闭">×</button></div>
     <div class="form-body">
       <p class="capture-note">默认导出全部日程，包括历史、已完成和已结束事项。导出的日程不含下一步行动和投递网址。</p>
-      <fieldset class="section-type-set" id="icsExportModes" aria-label="导出范围">
+      <label>招聘季<select class="control" id="icsSeason"></select></label><fieldset class="section-type-set" id="icsExportModes" aria-label="导出范围">
         <legend>导出范围</legend>
         <label class="section-type-opt"><input type="radio" name="icsExportMode" value="all" checked><span class="section-type-body"><strong>全部日程</strong><span id="icsCountAll">—</span></span></label>
         <label class="section-type-opt"><input type="radio" name="icsExportMode" value="month"><span class="section-type-body"><strong>当前月份</strong><span id="icsCountMonth">—</span></span></label>
@@ -483,7 +483,7 @@
     <div class="modal-head"><h2 id="shareReportTitle">导出分享报告</h2><button class="close-btn" id="closeShareReportDialog" type="button" aria-label="关闭">×</button></div>
     <div class="form-body">
       <p class="capture-note">选择报告范围。指标、阶段分布和投递记录都会按所选城市重新统计，不会修改原台账。</p>
-      <div class="field"><label for="shareReportCity">城市范围</label><select class="control" id="shareReportCity"></select></div>
+      <label>招聘季<select class="control" id="shareSeason"></select></label><div class="field"><label for="shareReportCity">城市范围</label><select class="control" id="shareReportCity"></select></div>
     </div>
     <div class="modal-actions"><button class="btn" id="cancelShareReportBtn" type="button">取消</button><button class="btn btn-primary" id="confirmShareReportBtn" type="button">导出报告</button></div>
   </dialog>

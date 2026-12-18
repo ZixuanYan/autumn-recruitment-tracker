@@ -207,3 +207,4 @@
         if (!list.length) return showToast('该届暂无秋招记录');
         seasonModal('从秋招记录中选择',`<select class="control" id="autumnSource">${list.map(r=>`<option value="${escapeHtml(r.id)}">${escapeHtml(r.company)} · ${escapeHtml(r.position)}</option>`).join('')}</select>`,'下一步',dialog=>{const id=$('#autumnSource').value;dialog.close();startTransfer(id);});
       }
+      function exportScope(id) { return getScopedRecords(records,$('#'+id).value); }

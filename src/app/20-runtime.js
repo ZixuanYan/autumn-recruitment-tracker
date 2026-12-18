@@ -800,7 +800,7 @@
         const state = done
           ? `<span class="cal-row-state ${counts.withdrawn && !counts.completed && !counts.rejected ? 'is-withdrawn' : counts.rejected && !counts.completed && !counts.withdrawn ? 'is-rejected' : 'is-settled'}">${statusText || '已结束'}</span>`
           : (item.overdue ? '<span class="cal-row-state is-overdue">逾期未处理</span>' : '');
-        const key = `${agg.mailId}|${item.date}|${item.type}`;
+        const key = `${agg.mailId}|${item.date}|${item.type}` + (item.record.seasonId ? `|${item.record.seasonId}` : '');
         const expanded = calFlowExpandedKey === key;
         const posText = agg.positions.map(p => `${p.record.company || ''} ${p.record.position || ''}${p.record.orgUnit ? `（${p.record.orgUnit}）` : ''}${p.settled ? ' ✓' : ''}`).join('；');
         const eventClock = item.time ? `${item.time}${item.endTime ? `-${item.endTime}` : ''}` : '';
@@ -841,7 +841,7 @@
         const date = parts[1] || '';
         const type = parts[2] || '';
         if (!mailId || !date || !type) return [];
-        return records.filter(r => (r.events || []).some(ev =>
+        return records.filter(r => (r.seasonId || '') === (parts[3] || '') && (r.events || []).some(ev =>
           ev && ev.mailId === mailId && ev.type === type && String(ev.at || '').slice(0, 10) === date));
       }
 
@@ -938,7 +938,7 @@
       async function renderToolCards() {
         const icsBadge = $('#toolIcsBadge');
         if (icsBadge) {
-          const count = collectCalendarExportEvents(records, { mode: 'all', now: new Date() }).length;
+          const count = collectCalendarExportEvents(scopedRecords(), { mode: 'all', now: new Date() }).length;
           icsBadge.textContent = count ? `共 ${count} 项日程` : '暂无日程';
           icsBadge.className = count ? 'tool-status ok' : 'tool-status';
         }
@@ -1535,18 +1535,25 @@
 
       function exportData() {
         const date = localDateInput(new Date());
-        downloadPayload(createEnvelope(records), `秋招投递记录-${date}.json`);
+        downloadPayload(createEnvelope(records), `校招完整备份-${date}.json`);
         showToast(`已导出 ${records.length} 条记录，原数据未改变`);
       }
 
       function openShareReportDialog() {
+        const season = $('#shareSeason');
+        season.innerHTML = seasonOptions(seasonScope,true);
+        season.onchange = refreshShareCities;
+        refreshShareCities();
+        $('#shareReportDialog').showModal();
+      }
+      function refreshShareCities() {
+        const records = exportScope('shareSeason');
         if (!records.length) { showToast('暂无可导出的投递记录'); return; }
         const select = $('#shareReportCity');
         if (!select) return;
         const options = [{ key: '__all__', label: '全部城市', count: records.length }, ...(typeof getShareReportCityOptions === 'function' ? getShareReportCityOptions(records) : [])];
         select.innerHTML = options.map(option => `<option value="${escapeHtml(option.key === '' ? '__unknown__' : option.key)}" data-label="${escapeHtml(option.label)}">${escapeHtml(option.label)}（${option.count} 条）</option>`).join('');
         select.value = '__all__';
-        $('#shareReportDialog').showModal();
       }
 
       function closeShareReportDialog() {
@@ -1555,13 +1562,14 @@
       }
 
       function exportShareReport() {
+        const records = exportScope('shareSeason');
         const select = $('#shareReportCity');
         const dialog = $('#shareReportDialog');
         if (!select || !dialog) return;
         const selectedValue = select.value;
         const cityFilter = selectedValue === '__all__' ? null : selectedValue === '__unknown__' ? '' : selectedValue;
         const option = select.options[select.selectedIndex];
-        const scopeLabel = option ? option.dataset.label : '全部城市';
+        const scopeLabel = scopeName($('#shareSeason').value)+' · '+(option ? option.dataset.label : '全部城市');
         closeShareReportDialog();
         const proceed = sampleDataMode
           ? confirmInApp(`当前台账是首次打开时的示例数据，共 ${records.length} 条。确定要导出${scopeLabel}的示例报告吗？`, { title: '导出示例报告', confirmText: '继续导出' })
@@ -1616,7 +1624,10 @@
         icsDialogContext = context;
         const allRadio = document.querySelector('input[name="icsExportMode"][value="all"]');
         if (allRadio) allRadio.checked = true;
-        updateIcsExportCounts(records, context);
+        const season = $('#icsSeason');
+        season.innerHTML = seasonOptions(seasonScope,true);
+        season.onchange = () => updateIcsExportCounts(exportScope('icsSeason'),context);
+        season.onchange();
         const dialog = $('#icsExportDialog');
         if (dialog) dialog.showModal();
       }
@@ -1642,13 +1653,13 @@
         const selected = document.querySelector('input[name="icsExportMode"]:checked');
         const mode = selected ? selected.value : 'all';
         const context = icsDialogContext || icsExportContext();
-        const events = icsExportEvents(records, mode, context);
+        const events = icsExportEvents(exportScope('icsSeason'), mode, context);
         if (!events.length) { showToast('所选范围暂无日程'); return; }
         const labels = { all: '全部', month: '本月', day: '当日', open: '仅未完成' };
         const label = labels[mode] || '全部';
         const safeLabel = label.replace(/[\\/:*?"<>|]/g, '-');
         const stamp = mode === 'month' ? `${context.year}-${String(context.month + 1).padStart(2, '0')}` : mode === 'day' ? context.date : localDateInput(new Date());
-        downloadText(buildIcs(events, `秋招日程-${label}`), `秋招日程-${safeLabel}-${stamp}.ics`, 'text/calendar;charset=utf-8');
+        downloadText(buildIcs(events, `校招日程-${label}`), `校招日程-${scopeName($('#icsSeason').value)}-${safeLabel}-${stamp}.ics`, 'text/calendar;charset=utf-8');
         closeIcsExportDialog();
         icsDialogContext = null;
         showToast(`已导出 ${events.length} 项日程`);

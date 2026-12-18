@@ -85,7 +85,7 @@
         for (const item of list) {
           const mailId = String((item && item.event && item.event.mailId) || '');
           if (!mailId) { out.push(Object.assign({}, item, { aggregate: null })); continue; }
-          const key = `${mailId}|${item.date}|${item.type}`;
+          const key = `${mailId}|${item.date}|${item.type}|${item.record.seasonId || ''}`;
           const group = groups.get(key);
           if (group) {
             group.members.push(item);

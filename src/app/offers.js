@@ -28,7 +28,7 @@
         return result.score == null ? '暂未评分' : `${result.score.toFixed(1)} / 10 · ${result.rated}/${result.total}`;
       }
       function offerFilteredRecords() {
-        let list = getOfferRecords(records);
+        let list = getOfferRecords($('#allOffers').checked ? records : scopedRecords());
         if (offerFilterStatus !== 'all') list = list.filter(record => record.offer && record.offer.status === offerFilterStatus);
         if (offerFilterCity !== 'all') list = list.filter(record => String(record.city || '') === offerFilterCity);
         if (offerFilterType !== 'all') list = list.filter(record => String(record.companyType || '') === offerFilterType);
@@ -64,7 +64,7 @@
       function renderOffersView() {
         const host = $('#offerList');
         if (!host) return;
-        const all = getOfferRecords(records);
+        const all = getOfferRecords($('#allOffers').checked ? records : scopedRecords());
         offerFilterOptions(all);
         const list = offerFilteredRecords();
         renderOfferSummary(all);
@@ -81,7 +81,7 @@
         host.innerHTML = `<div class="table-scroll offer-table-scroll"><table class="offer-table"><thead><tr><th>对比</th><th>公司 / 岗位</th><th>城市</th><th>状态</th><th>薪资</th><th>综合分</th>${criteria.map(item => `<th>${escapeHtml(item.label)}</th>`).join('')}<th>操作</th></tr></thead><tbody>${list.map(record => {
           const score = computeOfferScore(record.offer, offerRules);
           const selectedClass = selectedOfferIds.has(record.id) ? ' is-selected' : '';
-          return `<tr class="offer-row${selectedClass}" data-offer-id="${escapeHtml(record.id)}"><td data-label="对比"><input type="checkbox" class="offer-select" data-offer-select="${escapeHtml(record.id)}"${selectedOfferIds.has(record.id) ? ' checked' : ''} aria-label="选择 ${escapeHtml(record.company)}"></td><td data-label="公司 / 岗位"><strong>${escapeHtml(record.company || '未填写公司')}</strong>${record.orgUnit ? `<span class="offer-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}<div class="offer-position">${escapeHtml(record.position || '未填写岗位')}</div></td><td data-label="城市">${escapeHtml(record.city || '未填写')}</td><td data-label="状态"><span class="offer-status ${offerStatusClass(record.offer?.status)}">${escapeHtml(offerStatusLabel(record.offer?.status))}</span></td><td data-label="薪资">${escapeHtml(offerCompensationText(record.offer))}</td><td data-label="综合分"><strong>${score.score == null ? '—' : score.score.toFixed(1)}</strong><small class="offer-score-meta">${score.rated}/${score.total}</small></td>${criteria.map(item => `<td data-label="${escapeHtml(item.label)}">${record.offer?.ratings?.[item.id] ? `${escapeHtml(record.offer.ratings[item.id])}/10` : '—'}</td>`).join('')}<td data-label="操作"><button class="btn btn-small btn-primary" type="button" data-offer-action="edit" data-offer-id="${escapeHtml(record.id)}">编辑</button></td></tr>`;
+          return `<tr class="offer-row${selectedClass}" data-offer-id="${escapeHtml(record.id)}"><td data-label="对比"><input type="checkbox" class="offer-select" data-offer-select="${escapeHtml(record.id)}"${selectedOfferIds.has(record.id) ? ' checked' : ''} aria-label="选择 ${escapeHtml(record.company)}"></td><td data-label="公司 / 岗位"><strong>${escapeHtml(record.company || '未填写公司')}</strong>${seasonTag(record,true)}${record.orgUnit ? `<span class="offer-unit"> · ${escapeHtml(record.orgUnit)}</span>` : ''}<div class="offer-position">${escapeHtml(record.position || '未填写岗位')}</div></td><td data-label="城市">${escapeHtml(record.city || '未填写')}</td><td data-label="状态"><span class="offer-status ${offerStatusClass(record.offer?.status)}">${escapeHtml(offerStatusLabel(record.offer?.status))}</span></td><td data-label="薪资">${escapeHtml(offerCompensationText(record.offer))}</td><td data-label="综合分"><strong>${score.score == null ? '—' : score.score.toFixed(1)}</strong><small class="offer-score-meta">${score.rated}/${score.total}</small></td>${criteria.map(item => `<td data-label="${escapeHtml(item.label)}">${record.offer?.ratings?.[item.id] ? `${escapeHtml(record.offer.ratings[item.id])}/10` : '—'}</td>`).join('')}<td data-label="操作"><button class="btn btn-small btn-primary" type="button" data-offer-action="edit" data-offer-id="${escapeHtml(record.id)}">编辑</button></td></tr>`;
         }).join('')}</tbody></table></div>`;
         renderOfferCompare(list);
       }
@@ -94,7 +94,7 @@
         host.innerHTML = `<div class="offer-compare-grid">${selected.map(record => {
           const score = computeOfferScore(record.offer, offerRules);
           const ratings = criteria.map(item => `<div class="offer-compare-line"><span>${escapeHtml(item.label)}</span><b>${record.offer?.ratings?.[item.id] ? `${escapeHtml(record.offer.ratings[item.id])}/10` : '—'}</b></div>`).join('');
-          return `<article class="offer-compare-card"><div class="offer-compare-company"><strong>${escapeHtml(record.company || '未填写公司')}</strong><span>${escapeHtml(record.position || '未填写岗位')}</span></div><div class="offer-compare-line"><span>城市 / 企业性质</span><b>${escapeHtml(record.city || '未填写')} · ${escapeHtml(record.companyType || '未设置')}</b></div><div class="offer-compare-line"><span>状态</span><b>${escapeHtml(offerStatusLabel(record.offer?.status))}</b></div><div class="offer-compare-line"><span>薪资</span><b>${escapeHtml(offerCompensationText(record.offer))}</b></div><div class="offer-compare-line"><span>综合分</span><b>${score.score == null ? '暂未评分' : `${score.score.toFixed(1)} / 10`}</b></div>${ratings}<div class="offer-compare-note">${escapeHtml(record.offer?.compensation?.note || '暂无备注')}</div></article>`;
+          return `<article class="offer-compare-card"><div class="offer-compare-company"><strong>${escapeHtml(record.company || '未填写公司')}</strong>${seasonTag(record,true)}<span>${escapeHtml(record.position || '未填写岗位')}</span></div><div class="offer-compare-line"><span>城市 / 企业性质</span><b>${escapeHtml(record.city || '未填写')} · ${escapeHtml(record.companyType || '未设置')}</b></div><div class="offer-compare-line"><span>状态</span><b>${escapeHtml(offerStatusLabel(record.offer?.status))}</b></div><div class="offer-compare-line"><span>薪资</span><b>${escapeHtml(offerCompensationText(record.offer))}</b></div><div class="offer-compare-line"><span>综合分</span><b>${score.score == null ? '暂未评分' : `${score.score.toFixed(1)} / 10`}</b></div>${ratings}<div class="offer-compare-note">${escapeHtml(record.offer?.compensation?.note || '暂无备注')}</div></article>`;
         }).join('')}</div>`;
         panel.hidden = false;
       }
